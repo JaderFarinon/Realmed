@@ -1,0 +1,2976 @@
+[
+  {
+    "id": "A",
+    "transitions": [
+      {
+        "source": "A01",
+        "target": "A02",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A02",
+        "target": "A03",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A03",
+        "target": "A04",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A04",
+        "target": "A05",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "A04",
+        "target": "A06",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "A06",
+        "target": "A07",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A07",
+        "target": "A08",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A08",
+        "target": "A09",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "A09",
+        "target": "A10",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A10",
+        "target": "A06",
+        "label": "Sim: nova data",
+        "reference": "A·01"
+      },
+      {
+        "source": "A10",
+        "target": "A05",
+        "label": "Quer ajuda",
+        "reference": "A·02"
+      },
+      {
+        "source": "A10",
+        "target": "A33",
+        "label": "Não quer seguir",
+        "reference": "A·03"
+      },
+      {
+        "source": "A08",
+        "target": "A11",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "A11",
+        "target": "A12",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A12",
+        "target": "A12",
+        "label": "CPF inválido: corrigir",
+        "reference": "A·04"
+      },
+      {
+        "source": "A12",
+        "target": "A13",
+        "label": "CPF válido",
+        "reference": null
+      },
+      {
+        "source": "A13",
+        "target": "A14",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "A13",
+        "target": "A16",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "A14",
+        "target": "A15",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A15",
+        "target": "A14",
+        "label": "Não: nova tentativa",
+        "reference": "A·05"
+      },
+      {
+        "source": "A15",
+        "target": "A32",
+        "label": "Limite / ajuda",
+        "reference": null
+      },
+      {
+        "source": "A15",
+        "target": "A17",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "A16",
+        "target": "A17",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A17",
+        "target": "A18",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A18",
+        "target": "A19",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A19",
+        "target": "A20",
+        "label": "Não: conferência",
+        "reference": null
+      },
+      {
+        "source": "A19",
+        "target": "A27",
+        "label": "Vaga ocupada",
+        "reference": "A·06"
+      },
+      {
+        "source": "A19",
+        "target": "A21",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "A21",
+        "target": "A22",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A22",
+        "target": "A23",
+        "label": "Quer ajustar",
+        "reference": null
+      },
+      {
+        "source": "A23",
+        "target": "A06",
+        "label": "Nova escolha",
+        "reference": "A·07"
+      },
+      {
+        "source": "A22",
+        "target": "A33",
+        "label": "Desistiu",
+        "reference": null
+      },
+      {
+        "source": "A22",
+        "target": "A24",
+        "label": "Sim, explicitamente",
+        "reference": null
+      },
+      {
+        "source": "A24",
+        "target": "A25",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A25",
+        "target": "A26",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A26",
+        "target": "A30",
+        "label": "Sucesso reconciliado",
+        "reference": null
+      },
+      {
+        "source": "A26",
+        "target": "A27",
+        "label": "Conflito antes de gravar",
+        "reference": null
+      },
+      {
+        "source": "A27",
+        "target": "A06",
+        "label": "Tentar outra opção",
+        "reference": "A·08"
+      },
+      {
+        "source": "A26",
+        "target": "A28",
+        "label": "Timeout / duplicidade / incerto",
+        "reference": null
+      },
+      {
+        "source": "A28",
+        "target": "A30",
+        "label": "Operação já concluída",
+        "reference": null
+      },
+      {
+        "source": "A28",
+        "target": "A29",
+        "label": "Pendente ou ambígua",
+        "reference": null
+      },
+      {
+        "source": "A30",
+        "target": "A31",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "A22",
+        "target": "A34",
+        "label": "Silêncio",
+        "reference": "A·09"
+      },
+      {
+        "source": "A34",
+        "target": "A18",
+        "label": "Retornou: consultar nova proposta",
+        "reference": "A·10"
+      }
+    ],
+    "steps": [
+      {
+        "id": "A01",
+        "text": "Paciente pede avaliação",
+        "api": "A01 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /evaluations/catalogs\nConversa: intenção, unidade e convênio. A consulta ocorre em A03, antes de pedir CPF."
+      },
+      {
+        "id": "A02",
+        "text": "Apresentar Realmed e perguntar unidade / convênio / plano",
+        "api": "A02 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /evaluations/catalogs\nConversa: intenção, unidade e convênio. A consulta ocorre em A03, antes de pedir CPF."
+      },
+      {
+        "id": "A03",
+        "text": "Consultar opções habilitadas pela clínica",
+        "api": "A03 · API e dados\nCHAMAR NESTA ETAPA\nGET /evaluations/catalogs\nRecebe locations com placeId/nome/endereço e planos com placeIds; duração, antecedência e janela. Usa apenas as agendas selecionadas pela clínica."
+      },
+      {
+        "id": "A04",
+        "text": "Unidade, convênio e serviço disponíveis?",
+        "api": "A04 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /evaluations/catalogs\nDecisão pelos planos e requisitos retornados em A03; sem nova consulta."
+      },
+      {
+        "id": "A05",
+        "text": "Recepção verifica cobertura ou atendimento particular",
+        "api": "A05 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /evaluations/catalogs\nRecepção recebe a opção indisponível. Não criar plano ou cobertura fictícios."
+      },
+      {
+        "id": "A06",
+        "text": "Confirmar unidade, data e preferência de horário",
+        "api": "A06 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/availability\nPerguntar unidade e data. Enviar placeId, date e insuranceKey somente ao consultar em A07."
+      },
+      {
+        "id": "A07",
+        "text": "Consultar grade real de 20 min; antecedência de 2 h",
+        "api": "A07 · API e dados\nCHAMAR NESTA ETAPA\nPOST /evaluations/availability\nEnvia placeId, date e insuranceKey. Recebe unidade e slots, available e serverNow; reserved=false."
+      },
+      {
+        "id": "A08",
+        "text": "Existe horário compatível?",
+        "api": "A08 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/availability\nDecisão por slots[].available. Falha de consulta não significa vaga livre."
+      },
+      {
+        "id": "A09",
+        "text": "Oferecer outra data ou ajuda da recepção",
+        "api": "A09 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/availability\nConversa de retenção: trocar data volta a A06/A07; ajuda vai à recepção."
+      },
+      {
+        "id": "A10",
+        "text": "Aceita tentar outra data?",
+        "api": "A10 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/availability\nConversa de retenção: trocar data volta a A06/A07; ajuda vai à recepção."
+      },
+      {
+        "id": "A11",
+        "text": "Apresentar horários; paciente escolhe uma opção",
+        "api": "A11 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/availability\nMostra somente opções retornadas; guarda a escolha na conversa, sem reservar."
+      },
+      {
+        "id": "A12",
+        "text": "Pedir CPF; validar formato e consultar cadastro",
+        "api": "A12 · API e dados\nCHAMAR NESTA ETAPA\nPOST /evaluations/identify\nEnvia CPF exato. Recebe context e needsBirthDate; não revela cadastro existente."
+      },
+      {
+        "id": "A13",
+        "text": "Paciente já cadastrado?",
+        "api": "A13 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/identify\nDecide por needsBirthDate; não deduz cadastro pelo nome ou telefone."
+      },
+      {
+        "id": "A14",
+        "text": "Pedir nascimento; validar antes de revelar dados existentes",
+        "api": "A14 · API e dados\nCHAMAR NESTA ETAPA\nPOST /evaluations/birth-date\nEnvia birthDate e X-Booking-Context. Recebe verified e dados mínimos após validar."
+      },
+      {
+        "id": "A15",
+        "text": "Nascimento confere?",
+        "api": "A15 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/birth-date\nConfere sucesso ou BOOKING_BIRTH_MISMATCH / LIMIT. Respeitar Retry-After."
+      },
+      {
+        "id": "A16",
+        "text": "Paciente novo: nome, nascimento, celular e sexo biológico",
+        "api": "A16 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/details\nColeta dados novos na conversa. Nenhum cadastro é salvo nesta etapa."
+      },
+      {
+        "id": "A17",
+        "text": "Conferir convênio / carteirinha / validade quando exigidos",
+        "api": "A17 · API e dados\nCHAMAR NESTA ETAPA\nPOST /evaluations/details\nEnvia placeId da unidade escolhida, dados e plano/carteirinha; contexto obrigatório. prepared=true, savedInStenci=false."
+      },
+      {
+        "id": "A18",
+        "text": "Preparar dados em memória; consultar vaga, profissional e preço atuais",
+        "api": "A18 · API e dados\nCHAMAR NESTA ETAPA\nPOST /evaluations/quote\nEnvia date/time; recebe quoteToken, expiração, local e valores. Não reserva."
+      },
+      {
+        "id": "A19",
+        "text": "Dados, vaga e valor consistentes?",
+        "api": "A19 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/quote\nDecisão pelo resultado da proposta: disponibilidade, preço, cadastro e configuração."
+      },
+      {
+        "id": "A20",
+        "text": "Recepção confere cadastro, tabela, grade ou indisponibilidade",
+        "api": "A20 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/quote\nRecepção confere o código de erro. Não substituir valores ou paciente silenciosamente."
+      },
+      {
+        "id": "A21",
+        "text": "Apresentar data, horário, unidade, endereço e eventual valor particular",
+        "api": "A21 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/quote\nPOST /evaluations/book\nConversa: apresenta proposta e pede confirmação explícita. Só A24 grava."
+      },
+      {
+        "id": "A22",
+        "text": "Paciente confirma esta proposta?",
+        "api": "A22 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/quote\nPOST /evaluations/book\nConversa: apresenta proposta e pede confirmação explícita. Só A24 grava."
+      },
+      {
+        "id": "A23",
+        "text": "Ajustar dados ou trocar a data; descartar proposta antiga",
+        "api": "A23 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/details\nPOST /evaluations/quote\nAlterar dados exige details e nova quote; trocar data retorna a A06."
+      },
+      {
+        "id": "A24",
+        "text": "Revalidar proposta e configuração; registrar operação com chave única",
+        "api": "A24 · API e dados\nCHAMAR NESTA ETAPA\nPOST /evaluations/book\nEnvia confirmed=true, quoteToken, X-Booking-Context e Idempotency-Key."
+      },
+      {
+        "id": "A25",
+        "text": "Reconsultar CPF e vaga; criar agendamento; consultar agenda após gravar",
+        "api": "A25 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/book\nExecução interna da MESMA chamada A24: reconsulta, grava e reconcilia; sem segundo POST."
+      },
+      {
+        "id": "A26",
+        "text": "Resultado da gravação?",
+        "api": "A26 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/book\nGET /operations/{operationKey}\nDecide pelo retorno: SUCCEEDED, falha anterior à escrita ou resultado incerto."
+      },
+      {
+        "id": "A27",
+        "text": "Conflito ou preço alterado: explicar e oferecer novas opções",
+        "api": "A27 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/quote\nPOST /evaluations/availability\nNova escolha após conflito conhecido. Não repetir escrita incerta com chave nova."
+      },
+      {
+        "id": "A28",
+        "text": "Resultado incerto: consultar a operação; nunca criar outra chave para repetir",
+        "api": "A28 · API e dados\nCHAMAR NESTA ETAPA\nGET /operations/{operationKey}\nConsulta a chave original. Recebe PENDING, SUCCEEDED, FAILED ou AMBIGUOUS."
+      },
+      {
+        "id": "A29",
+        "text": "Recepção confere se houve gravação / duplicidade no Stenci",
+        "api": "A29 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /operations/{operationKey}\nRecepção usa operationKey e resultado para conferir o Stenci; não há correção automática."
+      },
+      {
+        "id": "A30",
+        "text": "Informar confirmação somente após sucesso reconciliado",
+        "api": "A30 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/book\nGET /appointments/confirmed\nInforma dados do resultado reconciliado. Confirmação de presença pertence à página 02."
+      },
+      {
+        "id": "A31",
+        "text": "Avaliação agendada; próxima rotina: confirmação / lembrete",
+        "api": "A31 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/book\nGET /appointments/confirmed\nInforma dados do resultado reconciliado. Confirmação de presença pertence à página 02."
+      },
+      {
+        "id": "A32",
+        "text": "Limite de tentativas, dados incompatíveis ou pedido de ajuda: recepção",
+        "api": "A32 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/birth-date\nLimite ou dados incompatíveis: recepção assume; não contornar a validação."
+      },
+      {
+        "id": "A33",
+        "text": "Paciente preferiu encerrar; respeitar decisão",
+        "api": "A33 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nEncerramento de conversa. Nenhuma escrita é necessária por desistência antes de agendar."
+      },
+      {
+        "id": "A34",
+        "text": "Sem resposta: aguardar; a proposta vence em 3 min sem reservar ou gravar",
+        "api": "A34 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/quote\nSilêncio não grava. Ao retornar, consultar nova proposta depois da expiração."
+      }
+    ]
+  },
+  {
+    "id": "C",
+    "transitions": [
+      {
+        "source": "C01",
+        "target": "C02",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C02",
+        "target": "C03",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C03",
+        "target": "C04",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "C03",
+        "target": "C05",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "C05",
+        "target": "C06",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "C05",
+        "target": "C07",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "C07",
+        "target": "C08",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C08",
+        "target": "C09",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "C08",
+        "target": "C10",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "C10",
+        "target": "C11",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C11",
+        "target": "C12",
+        "label": "Confirmar",
+        "reference": null
+      },
+      {
+        "source": "C11",
+        "target": "C13",
+        "label": "Cancelar",
+        "reference": null
+      },
+      {
+        "source": "C11",
+        "target": "C14",
+        "label": "Remarcar",
+        "reference": null
+      },
+      {
+        "source": "C11",
+        "target": "C22",
+        "label": "Silêncio",
+        "reference": "C·01"
+      },
+      {
+        "source": "C22",
+        "target": "C11",
+        "label": "Resposta tardia: revalidar situação",
+        "reference": "C·02"
+      },
+      {
+        "source": "C11",
+        "target": "C21",
+        "label": "Outra / dúvida",
+        "reference": "C·03"
+      },
+      {
+        "source": "C21",
+        "target": "C11",
+        "label": "Esclarecida",
+        "reference": "C·04"
+      },
+      {
+        "source": "C21",
+        "target": "C14",
+        "label": "Ajuda humana",
+        "reference": "C·05"
+      },
+      {
+        "source": "C13",
+        "target": "C15",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C15",
+        "target": "C14",
+        "label": "Remarcar",
+        "reference": "C·06"
+      },
+      {
+        "source": "C15",
+        "target": "C16",
+        "label": "Cancelar",
+        "reference": null
+      },
+      {
+        "source": "C12",
+        "target": "C17",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C17",
+        "target": "C18",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "C17",
+        "target": "C23",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "C16",
+        "target": "C19",
+        "label": "Sucesso reconciliado",
+        "reference": null
+      },
+      {
+        "source": "C16",
+        "target": "C23",
+        "label": "Falha / incerto",
+        "reference": null
+      },
+      {
+        "source": "C20",
+        "target": "C23",
+        "label": "Falha / incerto",
+        "reference": null
+      },
+      {
+        "source": "C20",
+        "target": "C18",
+        "label": "Remarcação reconciliada",
+        "reference": "C·07"
+      },
+      {
+        "source": "C24",
+        "target": "C25",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C25",
+        "target": "C26",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C26",
+        "target": "C27",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C27",
+        "target": "C28",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "C27",
+        "target": "C29",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "C29",
+        "target": "C30",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C30",
+        "target": "C31",
+        "label": "Não / agradeceu",
+        "reference": null
+      },
+      {
+        "source": "C30",
+        "target": "C11",
+        "label": "Cancelar / remarcar / dúvida",
+        "reference": "C·08"
+      },
+      {
+        "source": "C18",
+        "target": "C32",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C19",
+        "target": "C33",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C23",
+        "target": "C14",
+        "label": "Recepção acompanha recuperação (página 08)",
+        "reference": "C·09"
+      },
+      {
+        "source": "C14",
+        "target": "C34",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C34",
+        "target": "C35",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "C35",
+        "target": "C20",
+        "label": "Sim: escolher e confirmar",
+        "reference": "C·10"
+      },
+      {
+        "source": "C35",
+        "target": "C36",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "C36",
+        "target": "C34",
+        "label": "Consultar outras datas",
+        "reference": "C·11"
+      },
+      {
+        "source": "C36",
+        "target": "C37",
+        "label": "Ajuda / não quer outra data",
+        "reference": null
+      }
+    ],
+    "steps": [
+      {
+        "id": "C01",
+        "text": "Horário diário de confirmação definido pela equipe",
+        "api": "C01 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/scheduled\nGET /appointments/confirmed\nGatilho da rotina é do parceiro. Horários operacionais são acordados com a Realmed."
+      },
+      {
+        "id": "C02",
+        "text": "Buscar agendados de hoje e amanhã",
+        "api": "C02 · API e dados\nCHAMAR NESTA ETAPA\nGET /appointments/scheduled\ndays=2: hoje e amanhã. Recebe itens, cobertura, local, modalidade e contato."
+      },
+      {
+        "id": "C03",
+        "text": "Coleta completa e dados de envio válidos?",
+        "api": "C03 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/scheduled\nGET /locations\nConfere coverage.complete, telefone, modalidade explícita e locationConfigured."
+      },
+      {
+        "id": "C04",
+        "text": "Conferir coleta, telefone, modalidade e local / endereço",
+        "api": "C04 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/scheduled\nGET /locations\nRecepção trata dados ausentes. Nenhuma alteração de agenda por inferência."
+      },
+      {
+        "id": "C05",
+        "text": "Contato permitido e mensagem ainda não enviada?",
+        "api": "C05 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nPreferência de mensagens e deduplicação são controles de envio do parceiro; sem API Realmed nesta decisão."
+      },
+      {
+        "id": "C06",
+        "text": "Não enviar duplicado nem para contato que recusou mensagens",
+        "api": "C06 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nPreferência de mensagens e deduplicação são controles de envio do parceiro; sem API Realmed nesta decisão."
+      },
+      {
+        "id": "C07",
+        "text": "Conferir situação atual do agendamento no Stenci",
+        "api": "C07 · API e dados\nCHAMAR NESTA ETAPA\nGET /appointments/{appointmentId}\nEnvia date e scheduleId na query. Recebe a situação atual do Stenci."
+      },
+      {
+        "id": "C08",
+        "text": "Continua agendado e futuro?",
+        "api": "C08 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/{appointmentId}\nUsa status e startDate atuais. Agendamento inativo ou passado fica fora do envio."
+      },
+      {
+        "id": "C09",
+        "text": "Excluir deste envio; preservar a situação atual",
+        "api": "C09 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/{appointmentId}\nUsa status e startDate atuais. Agendamento inativo ou passado fica fora do envio."
+      },
+      {
+        "id": "C10",
+        "text": "Enviar data, hora, unidade e endereço; pedir confirmação",
+        "api": "C10 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/scheduled\nGET /appointments/{appointmentId}\nEnvio WhatsApp é do parceiro. Texto usa nome, data, horário, modalidade e local explícitos."
+      },
+      {
+        "id": "C11",
+        "text": "Qual foi a resposta?",
+        "api": "C11 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nConversa interpreta intenção e oferece alternativas. Grava apenas após escolha explícita."
+      },
+      {
+        "id": "C12",
+        "text": "Confirmar: gravar situação confirmado",
+        "api": "C12 · API e dados\nCHAMAR NESTA ETAPA\nPOST /appointments/{appointmentId}/status\nEnvia date, scheduleId, status=confirmed e Idempotency-Key. Recebe operação reconciliada."
+      },
+      {
+        "id": "C13",
+        "text": "Cancelar: oferecer uma alternativa de data, sem impedir o cancelamento",
+        "api": "C13 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nConversa interpreta intenção e oferece alternativas. Grava apenas após escolha explícita."
+      },
+      {
+        "id": "C14",
+        "text": "Remarcar: recepção assume com contexto e opções do paciente",
+        "api": "C14 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/reschedule\nFila humana é do parceiro. Pedido de remarcação sozinho não altera a agenda."
+      },
+      {
+        "id": "C15",
+        "text": "Quer remarcar ou cancelar este horário?",
+        "api": "C15 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nConversa interpreta intenção e oferece alternativas. Grava apenas após escolha explícita."
+      },
+      {
+        "id": "C16",
+        "text": "Cancelamento explícito: gravar cancelado pelo paciente",
+        "api": "C16 · API e dados\nCHAMAR NESTA ETAPA\nPOST /appointments/{appointmentId}/status\nEnvia status=patient_canceled com localização e chave única. Preserva o histórico."
+      },
+      {
+        "id": "C17",
+        "text": "Gravação reconciliada?",
+        "api": "C17 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nGET /operations/{operationKey}\nUsa resultado da escrita; somente SUCCEEDED autoriza informar confirmação/cancelamento."
+      },
+      {
+        "id": "C18",
+        "text": "Informar confirmação ao paciente",
+        "api": "C18 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nGET /operations/{operationKey}\nUsa resultado da escrita; somente SUCCEEDED autoriza informar confirmação/cancelamento."
+      },
+      {
+        "id": "C19",
+        "text": "Informar cancelamento; histórico preservado",
+        "api": "C19 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nGET /operations/{operationKey}\nUsa resultado da escrita; somente SUCCEEDED autoriza informar confirmação/cancelamento."
+      },
+      {
+        "id": "C20",
+        "text": "Escolher vaga real; remarcar no Stenci ou usar comando autorizado",
+        "api": "C20 · API e dados\nCHAMAR NESTA ETAPA\nPOST /appointments/{appointmentId}/reschedule\nApós escolher vaga real: origem, destino, profissional e chave. Reconciliar antes de informar."
+      },
+      {
+        "id": "C21",
+        "text": "Pergunta / resposta não compreendida: esclarecer ou chamar recepção",
+        "api": "C21 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nConversa interpreta intenção e oferece alternativas. Grava apenas após escolha explícita."
+      },
+      {
+        "id": "C22",
+        "text": "Sem resposta: permanece pendente, sem cancelar nem expirar",
+        "api": "C22 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/scheduled\nPOST /appointments/{appointmentId}/status\nSem resposta fica scheduled. Retorno posterior volta a conferir a situação; não há prazo de expiração."
+      },
+      {
+        "id": "C23",
+        "text": "Falha / timeout: seguir recuperação da página 08",
+        "api": "C23 · API e dados\nCHAMAR NESTA ETAPA\nGET /operations/{operationKey}\nRecupera a operação da escrita com a mesma chave; segue página 08."
+      },
+      {
+        "id": "C24",
+        "text": "Horário diário do lembrete definido pela equipe",
+        "api": "C24 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/scheduled\nGET /appointments/confirmed\nGatilho da rotina é do parceiro. Horários operacionais são acordados com a Realmed."
+      },
+      {
+        "id": "C25",
+        "text": "Buscar confirmados de hoje; deduplicar por data / hora / finalidade",
+        "api": "C25 · API e dados\nCHAMAR NESTA ETAPA\nGET /appointments/confirmed\nfrom=data de hoje, days=1. Recebe confirmados e cobertura da coleta."
+      },
+      {
+        "id": "C26",
+        "text": "Conferir ao vivo se continua confirmado e futuro",
+        "api": "C26 · API e dados\nCHAMAR NESTA ETAPA\nGET /appointments/{appointmentId}\nReconsulta ao vivo por date/scheduleId antes do lembrete."
+      },
+      {
+        "id": "C27",
+        "text": "Pode enviar lembrete?",
+        "api": "C27 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/confirmed\nGET /appointments/{appointmentId}\nValida status=confirmed, horário futuro, local e deduplicação de envio."
+      },
+      {
+        "id": "C28",
+        "text": "Sem lembrete para cancelado, passado ou já enviado",
+        "api": "C28 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/confirmed\nGET /appointments/{appointmentId}\nValida status=confirmed, horário futuro, local e deduplicação de envio."
+      },
+      {
+        "id": "C29",
+        "text": "Enviar lembrete com local e orientação aprovada",
+        "api": "C29 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /appointments/confirmed\nGET /appointments/{appointmentId}\nMensagem enviada pelo parceiro; dados são os conferidos em C25/C26."
+      },
+      {
+        "id": "C30",
+        "text": "Paciente mudou de intenção?",
+        "api": "C30 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nConversa: nova intenção retorna a C11; sem mudança não chama a Realmed novamente."
+      },
+      {
+        "id": "C31",
+        "text": "Lembrete concluído",
+        "api": "C31 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nConversa: nova intenção retorna a C11; sem mudança não chama a Realmed novamente."
+      },
+      {
+        "id": "C32",
+        "text": "Aguardar atendimento; elegível para lembrete do dia",
+        "api": "C32 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nGET /operations/{operationKey}\nUsa resultado da escrita; somente SUCCEEDED autoriza informar confirmação/cancelamento."
+      },
+      {
+        "id": "C33",
+        "text": "Horário cancelado no histórico",
+        "api": "C33 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/status\nGET /operations/{operationKey}\nUsa resultado da escrita; somente SUCCEEDED autoriza informar confirmação/cancelamento."
+      },
+      {
+        "id": "C34",
+        "text": "Consultar vagas para remarcação na mesma agenda, profissional e plano",
+        "api": "C34 · API e dados\nCHAMAR NESTA ETAPA\nPOST /appointments/{appointmentId}/availability\nEnvia date/scheduleId da origem e até sete dates. Recebe vagas futuras da mesma agenda, profissional, plano e duração operacional; sem reserva."
+      },
+      {
+        "id": "C35",
+        "text": "Há uma vaga compatível?",
+        "api": "C35 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/availability\nUsa os itens retornados; sem vaga pode consultar outras datas, sem fabricar encaixe ou trocar profissional."
+      },
+      {
+        "id": "C36",
+        "text": "Sem vaga: oferecer outra data ou ajuda da recepção",
+        "api": "C36 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/availability\nUsa os itens retornados; sem vaga pode consultar outras datas, sem fabricar encaixe ou trocar profissional."
+      },
+      {
+        "id": "C37",
+        "text": "Recepção verifica alternativas quando não há vaga na agenda atual",
+        "api": "C37 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/availability\nRecepção avalia alternativas. Transferência não é inferida automaticamente pela consulta da agenda atual."
+      }
+    ]
+  },
+  {
+    "id": "F",
+    "transitions": [
+      {
+        "source": "F01",
+        "target": "F02",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F02",
+        "target": "F03",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F03",
+        "target": "F04",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "F04",
+        "target": "F02",
+        "label": "Coleta regularizada",
+        "reference": "F·01"
+      },
+      {
+        "source": "F03",
+        "target": "F05",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "F05",
+        "target": "F06",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "F05",
+        "target": "F07",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "F07",
+        "target": "F08",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F08",
+        "target": "F09",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F09",
+        "target": "F10",
+        "label": "Continuar",
+        "reference": null
+      },
+      {
+        "source": "F09",
+        "target": "F11",
+        "label": "Parar",
+        "reference": null
+      },
+      {
+        "source": "F09",
+        "target": "F12",
+        "label": "Ajuda / outra",
+        "reference": null
+      },
+      {
+        "source": "F09",
+        "target": "F29",
+        "label": "Silêncio",
+        "reference": null
+      },
+      {
+        "source": "F29",
+        "target": "F30",
+        "label": "Prazo do contato de faltas",
+        "reference": null
+      },
+      {
+        "source": "F30",
+        "target": "F31",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F29",
+        "target": "F09",
+        "label": "Resposta posterior",
+        "reference": "F·02"
+      },
+      {
+        "source": "F10",
+        "target": "F13",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F13",
+        "target": "F15",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F15",
+        "target": "F16",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "F15",
+        "target": "F17",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "F17",
+        "target": "F13",
+        "label": "Aceita outras opções",
+        "reference": "F·03"
+      },
+      {
+        "source": "F17",
+        "target": "F12",
+        "label": "Quer ajuda / não encontrou",
+        "reference": "F·04"
+      },
+      {
+        "source": "F16",
+        "target": "F18",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F18",
+        "target": "F13",
+        "label": "Ajustar proposta",
+        "reference": "F·05"
+      },
+      {
+        "source": "F18",
+        "target": "F19",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "F18",
+        "target": "F12",
+        "label": "Não quer / ajuda",
+        "reference": "F·06"
+      },
+      {
+        "source": "F19",
+        "target": "F20",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F20",
+        "target": "F21",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "F20",
+        "target": "F28",
+        "label": "Não: parcial / incerto",
+        "reference": null
+      },
+      {
+        "source": "F11",
+        "target": "F14",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F14",
+        "target": "F10",
+        "label": "Sim",
+        "reference": "F·07"
+      },
+      {
+        "source": "F14",
+        "target": "F22",
+        "label": "Não, quer parar",
+        "reference": null
+      },
+      {
+        "source": "F22",
+        "target": "F23",
+        "label": "Há sessões futuras",
+        "reference": null
+      },
+      {
+        "source": "F22",
+        "target": "F27",
+        "label": "Nenhuma sessão futura",
+        "reference": "F·08"
+      },
+      {
+        "source": "F23",
+        "target": "F24",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F24",
+        "target": "F25",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "F24",
+        "target": "F12",
+        "label": "Não / indeciso",
+        "reference": "F·09"
+      },
+      {
+        "source": "F25",
+        "target": "F26",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "F26",
+        "target": "F27",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "F26",
+        "target": "F28",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "F12",
+        "target": "F09",
+        "label": "Recepção devolve decisão do paciente",
+        "reference": "F·10"
+      }
+    ],
+    "steps": [
+      {
+        "id": "F01",
+        "text": "Omnvye executa rotina diária após coleta",
+        "api": "F01 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /absence-batches\nGatilho diário do parceiro depois da coleta. A Realmed não chama o WhatsApp."
+      },
+      {
+        "id": "F02",
+        "text": "Criar / recuperar lote de faltas na data e ler casos",
+        "api": "F02 · API e dados\nCHAMAR NESTA ETAPA\nPOST /absence-batches\nGET /absence-batches/{batchId}/items\nEnvia date, historyStart e mínimo de faltas. Recebe lote, caseToken, paciente e histórico."
+      },
+      {
+        "id": "F03",
+        "text": "Cobertura completa e caso elegível?",
+        "api": "F03 · API e dados\nCHAMAR NESTA ETAPA\nGET /absence-batches/{batchId}\nConfere totais e coverage.complete antes de usar os casos do lote."
+      },
+      {
+        "id": "F04",
+        "text": "Tratar coleta incompleta; aguardar e consultar novamente",
+        "api": "F04 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /absence-batches\nAguarda a coleta ficar completa e consulta novamente; não usa público parcial."
+      },
+      {
+        "id": "F05",
+        "text": "Contato permitido e sem conversa duplicada em andamento?",
+        "api": "F05 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nPreferência e conversa já aberta são controles do parceiro; sem chamada Realmed."
+      },
+      {
+        "id": "F06",
+        "text": "Não enviar; aguardar conversa existente ou respeitar recusa",
+        "api": "F06 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nPreferência e conversa já aberta são controles do parceiro; sem chamada Realmed."
+      },
+      {
+        "id": "F07",
+        "text": "Contatar paciente com acolhimento e perguntar sobre continuidade",
+        "api": "F07 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /absence-batches/{batchId}/items\nConversa WhatsApp usa o contato do caso; não cancela futuras sessões por silêncio."
+      },
+      {
+        "id": "F08",
+        "text": "Registrar envio real com identificador da mensagem",
+        "api": "F08 · API e dados\nCHAMAR NESTA ETAPA\nPOST /absence-cases/{caseToken}/contact\nEnvia externalEventId e sentAt com fuso após envio real. Inicia acompanhamento de faltas."
+      },
+      {
+        "id": "F09",
+        "text": "Resposta do paciente?",
+        "api": "F09 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /absence-cases/{caseToken}/response\nConversa de continuidade e retenção. A escolha final será registrada em F10 ou F22."
+      },
+      {
+        "id": "F10",
+        "text": "Quer continuar: registrar escolha e consultar faltas / futuros / padrão habitual",
+        "api": "F10 · API e dados\nCHAMAR NESTA ETAPA\nPOST /absence-cases/{caseToken}/response\nGET /absence-cases/{caseToken}/resumption\nchoice=CONTINUE_TREATMENT; depois recebe faltas, futuros, dias/horários habituais e missingCount."
+      },
+      {
+        "id": "F11",
+        "text": "Quer parar: entender motivo e oferecer alternativa uma vez, sem pressionar",
+        "api": "F11 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /absence-cases/{caseToken}/response\nConversa de continuidade e retenção. A escolha final será registrada em F10 ou F22."
+      },
+      {
+        "id": "F12",
+        "text": "Dúvida, pedido de ajuda ou resposta não compreendida: recepção",
+        "api": "F12 · API e dados\nCHAMAR NESTA ETAPA\nPOST /absence-cases/{caseToken}/response\nchoice=HUMAN_ASSISTANCE e externalEventId. Encaminhamento humano continua no parceiro."
+      },
+      {
+        "id": "F13",
+        "text": "Perguntar se mantém dias e horários habituais; consultar vagas reais",
+        "api": "F13 · API e dados\nCHAMAR NESTA ETAPA\nPOST /absence-cases/{caseToken}/availability\nEnvia preferências da retomada; recebe vagas exatas e sugestões reais."
+      },
+      {
+        "id": "F14",
+        "text": "Aceita tentar alternativa?",
+        "api": "F14 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /absence-cases/{caseToken}/response\nConversa de continuidade e retenção. A escolha final será registrada em F10 ou F22."
+      },
+      {
+        "id": "F15",
+        "text": "Há vagas adequadas?",
+        "api": "F15 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /absence-cases/{caseToken}/resumption\nPOST /absence-cases/{caseToken}/availability\nDecisão/conversa usa missingCount e vagas. Revisa uma reposição por falta antes de F19."
+      },
+      {
+        "id": "F16",
+        "text": "Apresentar uma reposição para cada falta; preservar futuros",
+        "api": "F16 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /absence-cases/{caseToken}/resumption\nPOST /absence-cases/{caseToken}/availability\nDecisão/conversa usa missingCount e vagas. Revisa uma reposição por falta antes de F19."
+      },
+      {
+        "id": "F17",
+        "text": "Oferecer outros dias / horários ou ajuda da recepção",
+        "api": "F17 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /absence-cases/{caseToken}/resumption\nPOST /absence-cases/{caseToken}/availability\nDecisão/conversa usa missingCount e vagas. Revisa uma reposição por falta antes de F19."
+      },
+      {
+        "id": "F18",
+        "text": "Paciente aprova todas as reposições?",
+        "api": "F18 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /absence-cases/{caseToken}/resumption\nPOST /absence-cases/{caseToken}/availability\nDecisão/conversa usa missingCount e vagas. Revisa uma reposição por falta antes de F19."
+      },
+      {
+        "id": "F19",
+        "text": "Gravar reposições com chaves por item; conferir cada resultado",
+        "api": "F19 · API e dados\nCHAMAR NESTA ETAPA\nPOST /absence-cases/{caseToken}/book\nEnvia reposições confirmadas e chave-base; cada item gera operação própria."
+      },
+      {
+        "id": "F20",
+        "text": "Todas reconciliadas?",
+        "api": "F20 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /absence-cases/{caseToken}/book\nGET /operations/{operationKey}\nConfere todos os resultados. Concluir somente após todas as reposições reconciliadas."
+      },
+      {
+        "id": "F21",
+        "text": "Retomada concluída; manter faltas no histórico",
+        "api": "F21 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /absence-cases/{caseToken}/book\nGET /operations/{operationKey}\nConfere todos os resultados. Concluir somente após todas as reposições reconciliadas."
+      },
+      {
+        "id": "F22",
+        "text": "Mantém desistência: registrar escolha e consultar sessões futuras",
+        "api": "F22 · API e dados\nCHAMAR NESTA ETAPA\nPOST /absence-cases/{caseToken}/response\nGET /absence-cases/{caseToken}/future-appointments\nchoice=STOP_TREATMENT; reconsulta futuras sessões ativas do mesmo paciente."
+      },
+      {
+        "id": "F23",
+        "text": "Apresentar sessões futuras selecionadas e pedir autorização para cancelar",
+        "api": "F23 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /absence-cases/{caseToken}/future-appointments\nPOST /absence-cases/{caseToken}/cancel-future\nApresenta exatamente as sessões selecionadas; pede autorização explícita para cancelar."
+      },
+      {
+        "id": "F24",
+        "text": "Cancelamento explicitamente autorizado?",
+        "api": "F24 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /absence-cases/{caseToken}/future-appointments\nPOST /absence-cases/{caseToken}/cancel-future\nApresenta exatamente as sessões selecionadas; pede autorização explícita para cancelar."
+      },
+      {
+        "id": "F25",
+        "text": "Cancelar somente as selecionadas; preservar histórico",
+        "api": "F25 · API e dados\nCHAMAR NESTA ETAPA\nPOST /absence-cases/{caseToken}/cancel-future\nEnvia confirmed=true, appointments e Idempotency-Key. Não apaga histórico."
+      },
+      {
+        "id": "F26",
+        "text": "Cancelamento completo?",
+        "api": "F26 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /absence-cases/{caseToken}/cancel-future\nGET /operations/{operationKey}\nVerifica SUCCEEDED/PARTIAL e results por item. Não declara lote completo se parcial."
+      },
+      {
+        "id": "F27",
+        "text": "Informar desistência registrada e resultado; equipe acompanha o caso",
+        "api": "F27 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /absence-cases/{caseToken}/cancel-future\nGET /operations/{operationKey}\nVerifica SUCCEEDED/PARTIAL e results por item. Não declara lote completo se parcial."
+      },
+      {
+        "id": "F28",
+        "text": "Resultado parcial / incerto: consultar operações e conferir com recepção",
+        "api": "F28 · API e dados\nCHAMAR NESTA ETAPA\nGET /operations/{operationKey}\nConsulta chaves por reposição/cancelamento; recepção trata resultado parcial ou incerto."
+      },
+      {
+        "id": "F29",
+        "text": "Sem resposta: não cancelar; conversa permanece pendente",
+        "api": "F29 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /absence-cases/{caseToken}/response\nSem resposta fica na conversa; não chama cancel-future nem assume desistência."
+      },
+      {
+        "id": "F30",
+        "text": "Rotina consulta pendências após prazo de faltas definido pela equipe",
+        "api": "F30 · API e dados\nCHAMAR NESTA ETAPA\nGET /absence-followups\nwaitingHours define o prazo do contato de faltas; paginação obrigatória até o total."
+      },
+      {
+        "id": "F31",
+        "text": "Recepção revisa relatório; decide novo contato respeitando preferência",
+        "api": "F31 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /absence-followups\nRecepção acompanha a lista; eventual novo contato respeita preferência e decisão humana."
+      }
+    ]
+  },
+  {
+    "id": "P",
+    "transitions": [
+      {
+        "source": "P01",
+        "target": "P02",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "P02",
+        "target": "P03",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "P03",
+        "target": "P04",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "P04",
+        "target": "P02",
+        "label": "Coleta regularizada",
+        "reference": "P·01"
+      },
+      {
+        "source": "P03",
+        "target": "P05",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "P05",
+        "target": "P06",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "P05",
+        "target": "P07",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "P07",
+        "target": "P08",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "P08",
+        "target": "P09",
+        "label": "Não / silêncio",
+        "reference": null
+      },
+      {
+        "source": "P08",
+        "target": "P10",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "P10",
+        "target": "P11",
+        "label": "Nota válida",
+        "reference": null
+      },
+      {
+        "source": "P11",
+        "target": "P12",
+        "label": "Nota válida",
+        "reference": null
+      },
+      {
+        "source": "P12",
+        "target": "P13",
+        "label": "Nota válida",
+        "reference": null
+      },
+      {
+        "source": "P13",
+        "target": "P14",
+        "label": "Nota válida",
+        "reference": null
+      },
+      {
+        "source": "P14",
+        "target": "P15",
+        "label": "Sim ou não",
+        "reference": null
+      },
+      {
+        "source": "P15",
+        "target": "P18",
+        "label": "Comentário ou pular",
+        "reference": null
+      },
+      {
+        "source": "P18",
+        "target": "P19",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "P19",
+        "target": "P20",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "P20",
+        "target": "P18",
+        "label": "Falha de resposta: mesmo evento e conteúdo",
+        "reference": "P·02"
+      },
+      {
+        "source": "P19",
+        "target": "P21",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "P21",
+        "target": "P22",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "P22",
+        "target": "P23",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "P22",
+        "target": "P24",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "P10",
+        "target": "P10",
+        "label": "Resposta inválida: explicar e repetir",
+        "reference": "P·03"
+      },
+      {
+        "source": "P11",
+        "target": "P11",
+        "label": "Resposta inválida: explicar e repetir",
+        "reference": "P·04"
+      },
+      {
+        "source": "P12",
+        "target": "P12",
+        "label": "Resposta inválida: explicar e repetir",
+        "reference": "P·05"
+      },
+      {
+        "source": "P13",
+        "target": "P13",
+        "label": "Resposta inválida: explicar e repetir",
+        "reference": "P·06"
+      },
+      {
+        "source": "P14",
+        "target": "P14",
+        "label": "Resposta inválida: explicar e repetir",
+        "reference": "P·07"
+      }
+    ],
+    "steps": [
+      {
+        "id": "P01",
+        "text": "Rotina diária: referência ontem em São Paulo",
+        "api": "P01 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-batches\nGatilho diário do parceiro com data civil de ontem em São Paulo."
+      },
+      {
+        "id": "P02",
+        "text": "Criar / recuperar lote de conclusões e consultar pacientes",
+        "api": "P02 · API e dados\nCHAMAR NESTA ETAPA\nPOST /completion-batches\nGET /completion-batches/{batchId}/items\nEnvia date. Recebe lote, contatos e caseToken da conclusão explícita."
+      },
+      {
+        "id": "P03",
+        "text": "Coleta completa e conclusão explícita?",
+        "api": "P03 · API e dados\nCHAMAR NESTA ETAPA\nGET /completion-batches/{batchId}\nConfere cobertura e critérios de conclusão do lote; não infere alta clínica."
+      },
+      {
+        "id": "P04",
+        "text": "Conferir cobertura; não inferir alta por sessões soltas",
+        "api": "P04 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /completion-batches/{batchId}\nAguarda coleta completa; dados ausentes não indicam conclusão."
+      },
+      {
+        "id": "P05",
+        "text": "Telefone, preferência e deduplicação permitem contato?",
+        "api": "P05 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nContato permitido e deduplicação são controles do parceiro. Não repetir pesquisa já respondida."
+      },
+      {
+        "id": "P06",
+        "text": "Não enviar pesquisa duplicada ou não autorizada",
+        "api": "P06 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nContato permitido e deduplicação são controles do parceiro. Não repetir pesquisa já respondida."
+      },
+      {
+        "id": "P07",
+        "text": "Convidar para avaliar a Realmed; explicar que a participação é opcional",
+        "api": "P07 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nConvite/aceite são conversa. Sem resposta ou recusa não fabrica pesquisa respondida."
+      },
+      {
+        "id": "P08",
+        "text": "Aceita responder?",
+        "api": "P08 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nConvite/aceite são conversa. Sem resposta ou recusa não fabrica pesquisa respondida."
+      },
+      {
+        "id": "P09",
+        "text": "Recusa / silêncio fica na conversa da Omnvye",
+        "api": "P09 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nConvite/aceite são conversa. Sem resposta ou recusa não fabrica pesquisa respondida."
+      },
+      {
+        "id": "P10",
+        "text": "Perguntar nota da estrutura, de 1 a 5",
+        "api": "P10 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nColeta na conversa: quatro notas 1–5, recomendação e comentário opcional. Grava o conjunto em P18."
+      },
+      {
+        "id": "P11",
+        "text": "Perguntar nota do atendimento, de 1 a 5",
+        "api": "P11 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nColeta na conversa: quatro notas 1–5, recomendação e comentário opcional. Grava o conjunto em P18."
+      },
+      {
+        "id": "P12",
+        "text": "Perguntar nota dos profissionais, de 1 a 5",
+        "api": "P12 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nColeta na conversa: quatro notas 1–5, recomendação e comentário opcional. Grava o conjunto em P18."
+      },
+      {
+        "id": "P13",
+        "text": "Perguntar avaliação geral, de 1 a 5",
+        "api": "P13 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nColeta na conversa: quatro notas 1–5, recomendação e comentário opcional. Grava o conjunto em P18."
+      },
+      {
+        "id": "P14",
+        "text": "Perguntar se recomenda a clínica: sim / não",
+        "api": "P14 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nColeta na conversa: quatro notas 1–5, recomendação e comentário opcional. Grava o conjunto em P18."
+      },
+      {
+        "id": "P15",
+        "text": "Oferecer comentário opcional; paciente pode pular",
+        "api": "P15 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nColeta na conversa: quatro notas 1–5, recomendação e comentário opcional. Grava o conjunto em P18."
+      },
+      {
+        "id": "P18",
+        "text": "Gravar pesquisa completa com identificador único do evento",
+        "api": "P18 · API e dados\nCHAMAR NESTA ETAPA\nPOST /completion-cases/{caseToken}/response\nEnvia structureRating, serviceRating, professionalsRating, overallRating, wouldRecommend, comment e externalEventId."
+      },
+      {
+        "id": "P19",
+        "text": "Resposta salva / repetição idêntica?",
+        "api": "P19 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nConfere status e repeated. Repetição técnica usa mesmo evento e conteúdo; divergência exige conferência."
+      },
+      {
+        "id": "P20",
+        "text": "Falha ou evento com conteúdo divergente: conferir antes de reenviar",
+        "api": "P20 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nConfere status e repeated. Repetição técnica usa mesmo evento e conteúdo; divergência exige conferência."
+      },
+      {
+        "id": "P21",
+        "text": "Agradecer e oferecer ajuda caso relate problema ou peça atendimento",
+        "api": "P21 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nAgradecimento e ajuda humana são conversa. Não há chamada adicional por nota baixa ou agradecimento."
+      },
+      {
+        "id": "P22",
+        "text": "Paciente deseja falar com a equipe?",
+        "api": "P22 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nAgradecimento e ajuda humana são conversa. Não há chamada adicional por nota baixa ou agradecimento."
+      },
+      {
+        "id": "P23",
+        "text": "Recepção assume com autorização e contexto da conversa",
+        "api": "P23 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nAgradecimento e ajuda humana são conversa. Não há chamada adicional por nota baixa ou agradecimento."
+      },
+      {
+        "id": "P24",
+        "text": "Pesquisa concluída",
+        "api": "P24 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /completion-cases/{caseToken}/response\nAgradecimento e ajuda humana são conversa. Não há chamada adicional por nota baixa ou agradecimento."
+      }
+    ]
+  },
+  {
+    "id": "V",
+    "transitions": [
+      {
+        "source": "V01",
+        "target": "V02",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "V02",
+        "target": "V03",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "V03",
+        "target": "V04",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "V03",
+        "target": "V05",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "V05",
+        "target": "V06",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "V06",
+        "target": "V07",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "V06",
+        "target": "V08",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "V08",
+        "target": "V09",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "V08",
+        "target": "V10",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "V10",
+        "target": "V11",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "V11",
+        "target": "V12",
+        "label": "Horários",
+        "reference": null
+      },
+      {
+        "source": "V11",
+        "target": "V13",
+        "label": "Guia / liberação",
+        "reference": null
+      },
+      {
+        "source": "V11",
+        "target": "V14",
+        "label": "Desistiu / depois",
+        "reference": null
+      },
+      {
+        "source": "V11",
+        "target": "V19",
+        "label": "Outra / ajuda humana",
+        "reference": null
+      },
+      {
+        "source": "V11",
+        "target": "V18",
+        "label": "Silêncio",
+        "reference": "V·01"
+      },
+      {
+        "source": "V18",
+        "target": "V11",
+        "label": "Resposta posterior",
+        "reference": "V·02"
+      },
+      {
+        "source": "V12",
+        "target": "V15",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "V13",
+        "target": "V15",
+        "label": "Liberado para agendar",
+        "reference": null
+      },
+      {
+        "source": "V13",
+        "target": "V20",
+        "label": "Pendência em acompanhamento",
+        "reference": null
+      },
+      {
+        "source": "V14",
+        "target": "V16",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "V16",
+        "target": "V19",
+        "label": "Quer ajuda",
+        "reference": null
+      },
+      {
+        "source": "V16",
+        "target": "V17",
+        "label": "Encerrar / depois",
+        "reference": null
+      },
+      {
+        "source": "V15",
+        "target": "V20",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "V19",
+        "target": "V20",
+        "label": "",
+        "reference": null
+      }
+    ],
+    "steps": [
+      {
+        "id": "V01",
+        "text": "Omnvye executa consulta diária de conversão",
+        "api": "V01 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /settings\nGET /conversion-candidates\nGatilho diário do parceiro. O prazo é configurado pela equipe na Realmed."
+      },
+      {
+        "id": "V02",
+        "text": "Ler habilitação, prazo e janela salvos nas Configurações",
+        "api": "V02 · API e dados\nCHAMAR NESTA ETAPA\nGET /settings\nRecebe conversionEnabled, conversionWaitingDays e conversionLookbackDays."
+      },
+      {
+        "id": "V03",
+        "text": "Rotina habilitada?",
+        "api": "V03 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /settings\nSem habilitação, encerra. O parceiro não sobrescreve o prazo pela query."
+      },
+      {
+        "id": "V04",
+        "text": "Sem contato enquanto desabilitada",
+        "api": "V04 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /settings\nSem habilitação, encerra. O parceiro não sobrescreve o prazo pela query."
+      },
+      {
+        "id": "V05",
+        "text": "Buscar avaliação mais recente finalizada; excluir sessão posterior ativa ou finalizada",
+        "api": "V05 · API e dados\nCHAMAR NESTA ETAPA\nGET /conversion-candidates\nEnvia data e paginação; recebe avaliações elegíveis sem sessão posterior ativa/finalizada."
+      },
+      {
+        "id": "V06",
+        "text": "Cobertura completa e prazo atingido?",
+        "api": "V06 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nExige coverage.complete e prazo atingido; erro de cobertura interrompe contato."
+      },
+      {
+        "id": "V07",
+        "text": "Aguardar prazo; coleta incompleta exige conferência",
+        "api": "V07 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nExige coverage.complete e prazo atingido; erro de cobertura interrompe contato."
+      },
+      {
+        "id": "V08",
+        "text": "Telefone válido, contato permitido e conversa ainda não iniciada?",
+        "api": "V08 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nDeduplica por paciente + evaluationAppointmentId; preferência é aplicada pelo parceiro."
+      },
+      {
+        "id": "V09",
+        "text": "Evitar novo contato para a mesma avaliação / conversa ativa",
+        "api": "V09 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nDeduplica por paciente + evaluationAppointmentId; preferência é aplicada pelo parceiro."
+      },
+      {
+        "id": "V10",
+        "text": "Perguntar se precisa de ajuda para começar o tratamento",
+        "api": "V10 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nConversa e retenção do parceiro. Sem endpoint de criação automática de tratamento ou de sessões por resposta."
+      },
+      {
+        "id": "V11",
+        "text": "Qual a necessidade do paciente?",
+        "api": "V11 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nConversa e retenção do parceiro. Sem endpoint de criação automática de tratamento ou de sessões por resposta."
+      },
+      {
+        "id": "V12",
+        "text": "Horários / disponibilidade: perguntar preferências e limitações",
+        "api": "V12 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nConversa e retenção do parceiro. Sem endpoint de criação automática de tratamento ou de sessões por resposta."
+      },
+      {
+        "id": "V13",
+        "text": "Guia / autorização / cobertura: recepção verifica caso real",
+        "api": "V13 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nRecepção recebe avaliação de referência e preferências; avalia guia/cobertura e agenda pelo fluxo autorizado."
+      },
+      {
+        "id": "V14",
+        "text": "Não quer começar: acolher motivo e oferecer alternativa sem pressão",
+        "api": "V14 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nConversa e retenção do parceiro. Sem endpoint de criação automática de tratamento ou de sessões por resposta."
+      },
+      {
+        "id": "V15",
+        "text": "Equipe agenda tratamento conforme avaliação, guia e disponibilidade reais",
+        "api": "V15 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nRecepção recebe avaliação de referência e preferências; avalia guia/cobertura e agenda pelo fluxo autorizado."
+      },
+      {
+        "id": "V16",
+        "text": "Quer ajuda ou prefere encerrar?",
+        "api": "V16 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nConversa e retenção do parceiro. Sem endpoint de criação automática de tratamento ou de sessões por resposta."
+      },
+      {
+        "id": "V17",
+        "text": "Respeitar desistência ou preferência por contato posterior",
+        "api": "V17 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nConversa e retenção do parceiro. Sem endpoint de criação automática de tratamento ou de sessões por resposta."
+      },
+      {
+        "id": "V18",
+        "text": "Sem resposta: manter histórico na Omnvye; não criar nova tentativa automaticamente",
+        "api": "V18 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nConversa e retenção do parceiro. Sem endpoint de criação automática de tratamento ou de sessões por resposta."
+      },
+      {
+        "id": "V19",
+        "text": "Dúvida clínica / outra necessidade: equipe responsável assume",
+        "api": "V19 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nRecepção recebe avaliação de referência e preferências; avalia guia/cobertura e agenda pelo fluxo autorizado."
+      },
+      {
+        "id": "V20",
+        "text": "Acompanhamento registrado na conversa da Omnvye",
+        "api": "V20 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /conversion-candidates\nConversa e retenção do parceiro. Sem endpoint de criação automática de tratamento ou de sessões por resposta."
+      }
+    ]
+  },
+  {
+    "id": "B",
+    "transitions": [
+      {
+        "source": "B01",
+        "target": "B02",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B02",
+        "target": "B03",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B03",
+        "target": "B04",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "B03",
+        "target": "B05",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "B04",
+        "target": "B26",
+        "label": "Livre na nova consulta",
+        "reference": "B·01"
+      },
+      {
+        "source": "B04",
+        "target": "B05",
+        "label": "Surgiu paciente",
+        "reference": null
+      },
+      {
+        "source": "B05",
+        "target": "B06",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B06",
+        "target": "B07",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B07",
+        "target": "B08",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "B07",
+        "target": "B09",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "B08",
+        "target": "B20",
+        "label": "Equipe resolveu no Stenci",
+        "reference": null
+      },
+      {
+        "source": "B09",
+        "target": "B10",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B10",
+        "target": "B11",
+        "label": "Substituto",
+        "reference": null
+      },
+      {
+        "source": "B10",
+        "target": "B12",
+        "label": "Mesmo fisio",
+        "reference": null
+      },
+      {
+        "source": "B10",
+        "target": "B13",
+        "label": "Ajuda / nenhuma / silêncio",
+        "reference": null
+      },
+      {
+        "source": "B11",
+        "target": "B14",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B12",
+        "target": "B14",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B14",
+        "target": "B15",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "B15",
+        "target": "B10",
+        "label": "Aceita tentar alternativa",
+        "reference": "B·02"
+      },
+      {
+        "source": "B15",
+        "target": "B13",
+        "label": "Não aceita / ajuda",
+        "reference": "B·03"
+      },
+      {
+        "source": "B14",
+        "target": "B16",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "B16",
+        "target": "B17",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B17",
+        "target": "B10",
+        "label": "Quer alterar",
+        "reference": "B·04"
+      },
+      {
+        "source": "B17",
+        "target": "B13",
+        "label": "Não quer / ajuda",
+        "reference": "B·05"
+      },
+      {
+        "source": "B17",
+        "target": "B18",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "B18",
+        "target": "B19",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B19",
+        "target": "B21",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "B19",
+        "target": "B22",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "B13",
+        "target": "B20",
+        "label": "Equipe resolveu no Stenci",
+        "reference": null
+      },
+      {
+        "source": "B20",
+        "target": "B22",
+        "label": "Conferido",
+        "reference": "B·06"
+      },
+      {
+        "source": "B20",
+        "target": "B13",
+        "label": "Ainda pendente",
+        "reference": "B·07"
+      },
+      {
+        "source": "B22",
+        "target": "B06",
+        "label": "Sim: próximo paciente",
+        "reference": "B·08"
+      },
+      {
+        "source": "B22",
+        "target": "B23",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "B23",
+        "target": "B24",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B24",
+        "target": "B25",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "B25",
+        "target": "B06",
+        "label": "",
+        "reference": "B·09"
+      },
+      {
+        "source": "B24",
+        "target": "B26",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "B26",
+        "target": "B27",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B27",
+        "target": "B28",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "B27",
+        "target": "B21",
+        "label": "Não / incerto",
+        "reference": "B·10"
+      },
+      {
+        "source": "B29",
+        "target": "B30",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B30",
+        "target": "B31",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "B31",
+        "target": "B32",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "B31",
+        "target": "B21",
+        "label": "Não / incerto",
+        "reference": "B·11"
+      }
+    ],
+    "steps": [
+      {
+        "id": "B01",
+        "text": "Fisioterapeuta pede bloqueio; equipe registra período e motivo",
+        "api": "B01 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /api/whatsapp/schedule-blocks\nPedido da equipe/fisio pela interface Realmed. API administrativa, indisponível à conta API do parceiro."
+      },
+      {
+        "id": "B02",
+        "text": "Consultar período e congelar lista dos pacientes afetados",
+        "api": "B02 · API e dados\nCHAMAR NESTA ETAPA\nPOST /api/whatsapp/schedule-blocks\nChamada ADMINISTRATIVA da equipe: cria planejamento e snapshot, sem bloquear pacientes ainda agendados."
+      },
+      {
+        "id": "B03",
+        "text": "Há pacientes no período?",
+        "api": "B03 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /schedule-block-plans\nGET /schedule-block-plans/{planId}/patients\nUsa impactedTotal/status do planejamento. O parceiro passa a consultá-lo em B05."
+      },
+      {
+        "id": "B04",
+        "text": "Período livre: reconsultar e tentar bloquear",
+        "api": "B04 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /api/whatsapp/schedule-blocks\nPeríodo livre: a própria chamada administrativa de B02 tenta bloquear e reconciliar. Não exige nova chamada do parceiro."
+      },
+      {
+        "id": "B05",
+        "text": "Omnvye lê planejamento e lista de pacientes",
+        "api": "B05 · API e dados\nCHAMAR NESTA ETAPA\nGET /schedule-block-plans\nGET /schedule-block-plans/{planId}/patients\nConsulta planos pendentes e casos por ID. Recebe status, revisão, origem, telefone e caseToken."
+      },
+      {
+        "id": "B06",
+        "text": "Selecionar próximo caso ainda não resolvido",
+        "api": "B06 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /schedule-block-plans/{planId}/patients\nSeleciona caso não resolvido; usa contactStatus/phone. Uma pessoa por vez."
+      },
+      {
+        "id": "B07",
+        "text": "Pode contatar o paciente?",
+        "api": "B07 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /schedule-block-plans/{planId}/patients\nSeleciona caso não resolvido; usa contactStatus/phone. Uma pessoa por vez."
+      },
+      {
+        "id": "B08",
+        "text": "Sem telefone / recusa de mensagens: equipe contata por meio adequado",
+        "api": "B08 · API e dados\nCHAMAR NESTA ETAPA\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /response\nchoice=HUMAN_ASSISTANCE + externalEventId. Recepção assume; não remove paciente automaticamente."
+      },
+      {
+        "id": "B09",
+        "text": "Explicar indisponibilidade e perguntar como deseja seguir",
+        "api": "B09 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /schedule-block-plans/{planId}/patients\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /response\nConversa apresenta indisponibilidade e recebe escolha individual; grava em B11/B12/B13."
+      },
+      {
+        "id": "B10",
+        "text": "Qual escolha do paciente?",
+        "api": "B10 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /schedule-block-plans/{planId}/patients\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /response\nConversa apresenta indisponibilidade e recebe escolha individual; grava em B11/B12/B13."
+      },
+      {
+        "id": "B11",
+        "text": "Aceita substituto: registrar escolha e consultar agendas compatíveis",
+        "api": "B11 · API e dados\nCHAMAR NESTA ETAPA\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /response\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /options\nchoice=SUBSTITUTE; consulta vagas/profissionais/planos explicitamente compatíveis."
+      },
+      {
+        "id": "B12",
+        "text": "Mantém fisio: consultar novas datas com o mesmo profissional",
+        "api": "B12 · API e dados\nCHAMAR NESTA ETAPA\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /response\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /options\nchoice=SAME_PROFESSIONAL; consulta novas datas do mesmo fisioterapeuta."
+      },
+      {
+        "id": "B13",
+        "text": "Sem resposta / não aceita opções / pede ajuda: recepção assume",
+        "api": "B13 · API e dados\nCHAMAR NESTA ETAPA\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /response\nchoice=HUMAN_ASSISTANCE + externalEventId. Recepção assume; não remove paciente automaticamente."
+      },
+      {
+        "id": "B14",
+        "text": "Vagas reais compatíveis encontradas?",
+        "api": "B14 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /options\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /reschedule\nConversa usa opções reais e pede aceite individual. Mantém original até executar B18."
+      },
+      {
+        "id": "B15",
+        "text": "Oferecer outras datas / profissional; paciente decide",
+        "api": "B15 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /options\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /reschedule\nConversa usa opções reais e pede aceite individual. Mantém original até executar B18."
+      },
+      {
+        "id": "B16",
+        "text": "Apresentar proposta individual sem cancelar o original",
+        "api": "B16 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /options\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /reschedule\nConversa usa opções reais e pede aceite individual. Mantém original até executar B18."
+      },
+      {
+        "id": "B17",
+        "text": "Paciente confirma o novo horário?",
+        "api": "B17 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /options\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /reschedule\nConversa usa opções reais e pede aceite individual. Mantém original até executar B18."
+      },
+      {
+        "id": "B18",
+        "text": "Remarcar ou transferir; reconciliar novo horário antes de cancelar o original",
+        "api": "B18 · API e dados\nCHAMAR NESTA ETAPA\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /reschedule\nEnvia destino confirmado e chave. Reconciliado o novo horário, preserva/cancela origem conforme contrato."
+      },
+      {
+        "id": "B19",
+        "text": "Caso resolvido no Stenci?",
+        "api": "B19 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /reschedule\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /resolve\nConfere executionStatus=CONFIRMED e resultado reconciliado; não basta a conversa indicar sucesso."
+      },
+      {
+        "id": "B20",
+        "text": "Conferir solução manual antes de marcar caso resolvido",
+        "api": "B20 · API e dados\nCHAMAR NESTA ETAPA\nPOST /schedule-block-plans/{planId}/patients/{caseToken}\n  /resolve\nReconsulta solução manual no Stenci antes de marcar o caso resolvido."
+      },
+      {
+        "id": "B21",
+        "text": "Parcial / incerto: conferir operações; não repetir automaticamente",
+        "api": "B21 · API e dados\nCHAMAR NESTA ETAPA\nGET /operations/{operationKey}\nRecupera operação original; resultado parcial/incerto exige recepção sem repetir gravação."
+      },
+      {
+        "id": "B22",
+        "text": "Restam casos pendentes?",
+        "api": "B22 · API e dados\nCHAMAR NESTA ETAPA\nGET /schedule-block-plans/{planId}/patients\nReconsulta casos e conta pendentes. Se surgirem pacientes na finalização, o 409 atualiza o planejamento local: novos casos entram e origens ainda ocupadas voltam à recepção; retoma o atendimento individual."
+      },
+      {
+        "id": "B23",
+        "text": "Reconsultar período inteiro antes de finalizar",
+        "api": "B23 · API e dados\nCHAMAR NESTA ETAPA\nPOST /schedule-block-plans/{planId}/finalize\nApós resolver todos os pacientes, envia chave de idempotência. Esta chamada reconsulta o período, bloqueia se livre e reconcilia."
+      },
+      {
+        "id": "B24",
+        "text": "Período está realmente livre?",
+        "api": "B24 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /schedule-block-plans/{planId}/finalize\nUsa status e stenciBlockAppointmentId. Só BLOCKED reconciliado autoriza informar bloqueio."
+      },
+      {
+        "id": "B25",
+        "text": "Atualizar lista: novos pacientes / casos não resolvidos",
+        "api": "B25 · API e dados\nCHAMAR NESTA ETAPA\nGET /schedule-block-plans/{planId}/patients\nReconsulta casos e conta pendentes. Se surgirem pacientes na finalização, o 409 atualiza o planejamento local: novos casos entram e origens ainda ocupadas voltam à recepção; retoma o atendimento individual."
+      },
+      {
+        "id": "B26",
+        "text": "Criar bloqueio e conferir na agenda",
+        "api": "B26 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /schedule-block-plans/{planId}/finalize\nPOST /api/whatsapp/schedule-blocks\nGravação e reconciliação fazem parte da mesma chamada de B23 ou B02. Não repetir a operação nesta etapa."
+      },
+      {
+        "id": "B27",
+        "text": "Bloqueio reconciliado?",
+        "api": "B27 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /schedule-block-plans/{planId}/finalize\nUsa status e stenciBlockAppointmentId. Só BLOCKED reconciliado autoriza informar bloqueio."
+      },
+      {
+        "id": "B28",
+        "text": "Período bloqueado",
+        "api": "B28 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /schedule-block-plans/{planId}/finalize\nUsa status e stenciBlockAppointmentId. Só BLOCKED reconciliado autoriza informar bloqueio."
+      },
+      {
+        "id": "B29",
+        "text": "Equipe pede desbloqueio de período já bloqueado",
+        "api": "B29 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nDELETE /schedule-blocks/{appointmentId}\nSolicitação explícita de desbloqueio; não pode remover um agendamento com paciente."
+      },
+      {
+        "id": "B30",
+        "text": "Validar que é bloqueio sem paciente e remover somente esse bloqueio",
+        "api": "B30 · API e dados\nCHAMAR NESTA ETAPA\nDELETE /schedule-blocks/{appointmentId}\nEnvia date, scheduleId e Idempotency-Key; remove somente bloqueio conferido sem paciente."
+      },
+      {
+        "id": "B31",
+        "text": "Agenda confirmou remoção?",
+        "api": "B31 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nDELETE /schedule-blocks/{appointmentId}\nGET /operations/{operationKey}\nConfere operação SUCCEEDED e released=true antes de informar a liberação."
+      },
+      {
+        "id": "B32",
+        "text": "Período desbloqueado",
+        "api": "B32 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nDELETE /schedule-blocks/{appointmentId}\nGET /operations/{operationKey}\nConfere operação SUCCEEDED e released=true antes de informar a liberação."
+      }
+    ]
+  },
+  {
+    "id": "G",
+    "transitions": [
+      {
+        "source": "G01",
+        "target": "G02",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G02",
+        "target": "G03",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G03",
+        "target": "G04",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "G03",
+        "target": "G05",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "G05",
+        "target": "G06",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G06",
+        "target": "G07",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "G06",
+        "target": "G08",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "G08",
+        "target": "G17",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G09",
+        "target": "G10",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G10",
+        "target": "G11",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G11",
+        "target": "G12",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G12",
+        "target": "G13",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "G12",
+        "target": "G14",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "G14",
+        "target": "G15",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G15",
+        "target": "G16",
+        "label": "Não / falha",
+        "reference": null
+      },
+      {
+        "source": "G16",
+        "target": "G11",
+        "label": "Prazo ainda válido",
+        "reference": "G·01"
+      },
+      {
+        "source": "G16",
+        "target": "G13",
+        "label": "Prazo esgotado",
+        "reference": "G·02"
+      },
+      {
+        "source": "G15",
+        "target": "G17",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "G17",
+        "target": "G18",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G18",
+        "target": "G19",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "G18",
+        "target": "G20",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "G20",
+        "target": "G21",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G21",
+        "target": "G22",
+        "label": "Falha temporária",
+        "reference": null
+      },
+      {
+        "source": "G22",
+        "target": "G20",
+        "label": "Tentativa permitida; sem duplicar",
+        "reference": "G·03"
+      },
+      {
+        "source": "G21",
+        "target": "G23",
+        "label": "Falha definitiva / bloqueio",
+        "reference": null
+      },
+      {
+        "source": "G21",
+        "target": "G24",
+        "label": "Enviado / entregue / lido",
+        "reference": null
+      },
+      {
+        "source": "G24",
+        "target": "G25",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "G24",
+        "target": "G26",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "G26",
+        "target": "G27",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "G27",
+        "target": "G28",
+        "label": "Avaliação",
+        "reference": null
+      },
+      {
+        "source": "G27",
+        "target": "G29",
+        "label": "Remarcar / dúvida",
+        "reference": null
+      },
+      {
+        "source": "G27",
+        "target": "G30",
+        "label": "Não receber",
+        "reference": null
+      },
+      {
+        "source": "G30",
+        "target": "G31",
+        "label": "",
+        "reference": null
+      }
+    ],
+    "steps": [
+      {
+        "id": "G01",
+        "text": "Rotina diária de feriados",
+        "api": "G01 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /holidays\nConsulta diária do parceiro; antecedência sugerida de dez dias, ajustável na chamada."
+      },
+      {
+        "id": "G02",
+        "text": "Consultar feriados no horizonte acordado; proposta: 10 dias",
+        "api": "G02 · API e dados\nCHAMAR NESTA ETAPA\nGET /holidays\nEnvia from e advanceDays. Recebe feriados ativos, revisão, período e escopo."
+      },
+      {
+        "id": "G03",
+        "text": "Existe feriado aplicável?",
+        "api": "G03 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /holidays\nDecide pela lista retornada; sem feriado não envia aviso."
+      },
+      {
+        "id": "G04",
+        "text": "Nenhum aviso nesta execução",
+        "api": "G04 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /holidays\nDecide pela lista retornada; sem feriado não envia aviso."
+      },
+      {
+        "id": "G05",
+        "text": "Buscar agendados e confirmados das datas afetadas; dividir consultas em até 7 dias",
+        "api": "G05 · API e dados\nCHAMAR NESTA ETAPA\nGET /appointments/scheduled\nGET /appointments/confirmed\nfrom e days (até 7 por chamada): lista pacientes das datas afetadas."
+      },
+      {
+        "id": "G06",
+        "text": "Cobertura e local conferidos?",
+        "api": "G06 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /holidays\nGET /locations\nGET /appointments/scheduled\nGET /appointments/confirmed\nConfere escopo, cobertura e endereços. Aviso não cancela nem bloqueia agendas."
+      },
+      {
+        "id": "G07",
+        "text": "Equipe confere feriado, unidade e agenda; aviso não bloqueia nem cancela",
+        "api": "G07 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /holidays\nGET /locations\nGET /appointments/scheduled\nGET /appointments/confirmed\nConfere escopo, cobertura e endereços. Aviso não cancela nem bloqueia agendas."
+      },
+      {
+        "id": "G08",
+        "text": "Montar contatos afetados; deduplicar por paciente / agendamento / feriado",
+        "api": "G08 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /holidays\nGET /appointments/scheduled\nGET /appointments/confirmed\nCruza dados explícitos e deduplica por paciente/agendamento/feriado no parceiro."
+      },
+      {
+        "id": "G09",
+        "text": "Campanha criada e aprovada pela equipe Realmed",
+        "api": "G09 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /api/whatsapp/events\nCadastro da campanha é da equipe Realmed, por API administrativa. Não usa credencial API do parceiro."
+      },
+      {
+        "id": "G10",
+        "text": "Congelar texto, público, revisão, início e prazo final",
+        "api": "G10 · API e dados\nCHAMAR NESTA ETAPA\nPOST /api/whatsapp/events/{id}/approve\nChamada ADMINISTRATIVA congela texto/público. Reaprovar a mesma revisão preserva o snapshot."
+      },
+      {
+        "id": "G11",
+        "text": "Omnvye consulta campanhas disponíveis; Realmed devolve as aprovadas e dentro do prazo",
+        "api": "G11 · API e dados\nCHAMAR NESTA ETAPA\nGET /campaigns\nConsulta paginada da Omnvye; recebe campanhas aprovadas dentro de início/prazo e recipientsEndpoint."
+      },
+      {
+        "id": "G12",
+        "text": "Campanha retornada e revisão dentro do prazo?",
+        "api": "G12 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /campaigns\nConfere id, revision, sendAt e sendDeadlineAt; não existe evento de webhook neste fluxo."
+      },
+      {
+        "id": "G13",
+        "text": "Revisão inválida / prazo vencido: não enviar; informar equipe",
+        "api": "G13 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /campaigns\nGET /campaigns/{campaignId}/recipients\nPrazo ou revisão inválida: interrompe envio e comunica equipe; não usa snapshot antigo."
+      },
+      {
+        "id": "G14",
+        "text": "Omnvye consulta destinatários da revisão aprovada",
+        "api": "G14 · API e dados\nCHAMAR NESTA ETAPA\nGET /campaigns/{campaignId}/recipients\nQuery revision obrigatória. Recebe mensagem aprovada, patientToken, nome e telefone do público congelado."
+      },
+      {
+        "id": "G15",
+        "text": "Consulta do público concluída?",
+        "api": "G15 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /campaigns\nGET /campaigns/{campaignId}/recipients\nFalha de leitura: espera controlada e nova consulta; não reinicia envio já executado."
+      },
+      {
+        "id": "G16",
+        "text": "Omnvye repete somente a consulta com espera controlada; respeita Retry-After e prazo final",
+        "api": "G16 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /campaigns\nGET /campaigns/{campaignId}/recipients\nFalha de leitura: espera controlada e nova consulta; não reinicia envio já executado."
+      },
+      {
+        "id": "G17",
+        "text": "Antes de enviar: aplicar preferência, consentimento e deduplicação na Omnvye",
+        "api": "G17 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nPreferência, consentimento e deduplicação são controles de envio do parceiro. Sem chamada Realmed."
+      },
+      {
+        "id": "G18",
+        "text": "Contato autorizado e envio ainda necessário?",
+        "api": "G18 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nPreferência, consentimento e deduplicação são controles de envio do parceiro. Sem chamada Realmed."
+      },
+      {
+        "id": "G19",
+        "text": "Suprimir envio; registrar preferência na Omnvye",
+        "api": "G19 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nPreferência, consentimento e deduplicação são controles de envio do parceiro. Sem chamada Realmed."
+      },
+      {
+        "id": "G20",
+        "text": "Enviar texto aprovado pelo canal e template adequados",
+        "api": "G20 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /campaigns/{campaignId}/recipients\nGET /holidays\nMensagem pelo canal do parceiro. Usa somente texto/público aprovados e contexto explícito do feriado."
+      },
+      {
+        "id": "G21",
+        "text": "Resultado do envio?",
+        "api": "G21 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nEnvio/entrega/leitura e repetição técnica são respostas do canal ao parceiro; não são eventos de agenda Realmed."
+      },
+      {
+        "id": "G22",
+        "text": "Falha temporária: repetição técnica controlada pela Omnvye",
+        "api": "G22 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nEnvio/entrega/leitura e repetição técnica são respostas do canal ao parceiro; não são eventos de agenda Realmed."
+      },
+      {
+        "id": "G23",
+        "text": "Falha definitiva / bloqueado: registrar no painel da Omnvye; não insistir",
+        "api": "G23 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nEnvio/entrega/leitura e repetição técnica são respostas do canal ao parceiro; não são eventos de agenda Realmed."
+      },
+      {
+        "id": "G24",
+        "text": "Paciente respondeu?",
+        "api": "G24 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nEnvio/entrega/leitura e repetição técnica são respostas do canal ao parceiro; não são eventos de agenda Realmed."
+      },
+      {
+        "id": "G25",
+        "text": "Sem resposta: histórico permanece na Omnvye",
+        "api": "G25 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nEnvio/entrega/leitura e repetição técnica são respostas do canal ao parceiro; não são eventos de agenda Realmed."
+      },
+      {
+        "id": "G26",
+        "text": "Interpretar intenção: agendar, remarcar, dúvida ou recusar mensagens",
+        "api": "G26 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nInterpreta intenção na conversa; escolhe a jornada de avaliação, agenda ou recusa sem chamada nesta decisão."
+      },
+      {
+        "id": "G27",
+        "text": "Qual intenção?",
+        "api": "G27 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nInterpreta intenção na conversa; escolhe a jornada de avaliação, agenda ou recusa sem chamada nesta decisão."
+      },
+      {
+        "id": "G28",
+        "text": "Agendar avaliação: seguir página 01",
+        "api": "G28 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /evaluations/catalogs\nSegue A01; APIs passo a passo estão na página 01."
+      },
+      {
+        "id": "G29",
+        "text": "Remarcação / dúvida: recepção assume; seguir página 02 quando aplicável",
+        "api": "G29 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /appointments/{appointmentId}/reschedule\nSegue C11/C14 com recepção. Só chama a API após nova data explicitamente escolhida."
+      },
+      {
+        "id": "G30",
+        "text": "Recusa: registrar preferência de não receber na Omnvye",
+        "api": "G30 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nPreferência de não receber é registrada pelo parceiro. Não altera situação do tratamento ou agenda."
+      },
+      {
+        "id": "G31",
+        "text": "Comunicações suspensas no alcance definido para a Realmed",
+        "api": "G31 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nPreferência de não receber é registrada pelo parceiro. Não altera situação do tratamento ou agenda."
+      }
+    ]
+  },
+  {
+    "id": "R",
+    "transitions": [
+      {
+        "source": "R01",
+        "target": "R02",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "R02",
+        "target": "R03",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "R03",
+        "target": "R04",
+        "label": "Acesso negado",
+        "reference": null
+      },
+      {
+        "source": "R03",
+        "target": "R05",
+        "label": "Indisponível / limite",
+        "reference": null
+      },
+      {
+        "source": "R05",
+        "target": "R02",
+        "label": "Nova verificação permitida",
+        "reference": "R·01"
+      },
+      {
+        "source": "R03",
+        "target": "R06",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "R06",
+        "target": "R07",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "R07",
+        "target": "R08",
+        "label": "Sim, mas leitura falhou",
+        "reference": null
+      },
+      {
+        "source": "R08",
+        "target": "R05",
+        "label": "Repetição limitada",
+        "reference": "R·02"
+      },
+      {
+        "source": "R07",
+        "target": "R24",
+        "label": "Leitura válida: seguir jornada",
+        "reference": "R·03"
+      },
+      {
+        "source": "R07",
+        "target": "R09",
+        "label": "Não: exige escrita",
+        "reference": "R·04"
+      },
+      {
+        "source": "R09",
+        "target": "R10",
+        "label": "Escolha confirmada",
+        "reference": null
+      },
+      {
+        "source": "R09",
+        "target": "R22",
+        "label": "Ajuda / não compreendeu",
+        "reference": null
+      },
+      {
+        "source": "R10",
+        "target": "R11",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "R11",
+        "target": "R12",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "R12",
+        "target": "R13",
+        "label": "Sucesso reconciliado",
+        "reference": null
+      },
+      {
+        "source": "R12",
+        "target": "R14",
+        "label": "Timeout / incerto",
+        "reference": null
+      },
+      {
+        "source": "R12",
+        "target": "R18",
+        "label": "Falha antes da escrita",
+        "reference": "R·05"
+      },
+      {
+        "source": "R14",
+        "target": "R15",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "R15",
+        "target": "R13",
+        "label": "SUCCEEDED",
+        "reference": "R·06"
+      },
+      {
+        "source": "R15",
+        "target": "R16",
+        "label": "PENDING",
+        "reference": null
+      },
+      {
+        "source": "R16",
+        "target": "R14",
+        "label": "Consultar novamente",
+        "reference": "R·07"
+      },
+      {
+        "source": "R16",
+        "target": "R17",
+        "label": "Limite de espera atingido",
+        "reference": null
+      },
+      {
+        "source": "R15",
+        "target": "R17",
+        "label": "AMBIGUOUS",
+        "reference": "R·08"
+      },
+      {
+        "source": "R15",
+        "target": "R18",
+        "label": "FAILED",
+        "reference": null
+      },
+      {
+        "source": "R15",
+        "target": "R23",
+        "label": "404: ausente",
+        "reference": null
+      },
+      {
+        "source": "R23",
+        "target": "R14",
+        "label": "Conferir mesma chave",
+        "reference": "R·09"
+      },
+      {
+        "source": "R18",
+        "target": "R19",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "R19",
+        "target": "R20",
+        "label": "Sim",
+        "reference": null
+      },
+      {
+        "source": "R19",
+        "target": "R21",
+        "label": "Não",
+        "reference": null
+      },
+      {
+        "source": "R20",
+        "target": "R09",
+        "label": "Voltar à jornada de origem",
+        "reference": "R·10"
+      },
+      {
+        "source": "R13",
+        "target": "R24",
+        "label": "",
+        "reference": null
+      },
+      {
+        "source": "R17",
+        "target": "R24",
+        "label": "Equipe conferiu resultado",
+        "reference": null
+      },
+      {
+        "source": "R22",
+        "target": "R24",
+        "label": "Equipe concluiu atendimento",
+        "reference": "R·11"
+      }
+    ],
+    "steps": [
+      {
+        "id": "R01",
+        "text": "Omnvye inicia rotina ou atende resposta",
+        "api": "R01 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /api/auth/login\nRotina ou resposta inicia no parceiro. Não existe callback obrigatório para abrir conversa."
+      },
+      {
+        "id": "R02",
+        "text": "Login com usuário API; usar token Realmed e conferir saúde e capacidades",
+        "api": "R02 · API e dados\nCHAMAR NESTA ETAPA\nPOST /api/auth/login\nGET /health\nGET /capabilities\nLogin recebe username/password da conta API. Usa token Bearer por até 2 h; acesso por endpoint."
+      },
+      {
+        "id": "R03",
+        "text": "API disponível e endpoint autorizado?",
+        "api": "R03 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /health\nGET /capabilities\nUsa status/capacidades e erro de acesso. Um endpoint pode estar autorizado e depender de configuração clínica."
+      },
+      {
+        "id": "R04",
+        "text": "401: renovar login; 403: administrador confere endpoints permitidos",
+        "api": "R04 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /api/auth/login\n401: renovar token sem alterar chave da operação. 403: revisar permissões com administrador."
+      },
+      {
+        "id": "R05",
+        "text": "429: respeitar Retry-After; falha de leitura: repetir com espera controlada",
+        "api": "R05 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nRepete somente a leitura que falhou; respeita Retry-After e limite de tentativas do parceiro."
+      },
+      {
+        "id": "R06",
+        "text": "Ler dados; exigir cobertura, local e identidade corretos",
+        "api": "R06 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nUsa a API específica da jornada; cada página identifica consulta, campos, decisão e escrita correspondente."
+      },
+      {
+        "id": "R07",
+        "text": "Operação é apenas leitura?",
+        "api": "R07 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nUsa a API específica da jornada; cada página identifica consulta, campos, decisão e escrita correspondente."
+      },
+      {
+        "id": "R08",
+        "text": "Leitura falhou: nenhuma ação é considerada concluída",
+        "api": "R08 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nRepete somente a leitura que falhou; respeita Retry-After e limite de tentativas do parceiro."
+      },
+      {
+        "id": "R09",
+        "text": "Antes de escrita: obter escolha explícita e revisar dados atuais",
+        "api": "R09 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /operations/{operationKey}\nEscolha explícita e chave estável são preparadas pelo parceiro. Nenhuma gravação nesta etapa."
+      },
+      {
+        "id": "R10",
+        "text": "Criar chave de idempotência estável para esta ação / item",
+        "api": "R10 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /operations/{operationKey}\nEscolha explícita e chave estável são preparadas pelo parceiro. Nenhuma gravação nesta etapa."
+      },
+      {
+        "id": "R11",
+        "text": "Realmed registra operação e trava local antes de escrever no Stenci",
+        "api": "R11 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/book\nPOST /appointments/{appointmentId}/status\nPOST /appointments/{appointmentId}/reschedule\nGET /operations/{operationKey}\nA escrita da jornada registra resultado durável. Não são quatro chamadas: usar somente a ação escolhida."
+      },
+      {
+        "id": "R12",
+        "text": "Resultado recebido?",
+        "api": "R12 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nPOST /evaluations/book\nPOST /appointments/{appointmentId}/status\nPOST /appointments/{appointmentId}/reschedule\nGET /operations/{operationKey}\nA escrita da jornada registra resultado durável. Não são quatro chamadas: usar somente a ação escolhida."
+      },
+      {
+        "id": "R13",
+        "text": "SUCCEEDED: informar somente resultado reconciliado",
+        "api": "R13 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /operations/{operationKey}\nUsa o resultado reconciliado da escrita ou da consulta da operação; encerra a conversa sem nova gravação."
+      },
+      {
+        "id": "R14",
+        "text": "Timeout, conexão perdida ou 409 de operação: consultar a mesma chave",
+        "api": "R14 · API e dados\nCHAMAR NESTA ETAPA\nGET /operations/{operationKey}\nConsulta operationKey original. Não usa uma nova chave após timeout ou enquanto PENDING."
+      },
+      {
+        "id": "R15",
+        "text": "Estado durável da operação?",
+        "api": "R15 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /operations/{operationKey}\nDecide por status: SUCCEEDED, FAILED, PENDING ou AMBIGUOUS. 404 não prova ausência de gravação em trânsito."
+      },
+      {
+        "id": "R16",
+        "text": "PENDING: aguardar de forma limitada e consultar novamente",
+        "api": "R16 · API e dados\nCHAMAR NESTA ETAPA\nGET /operations/{operationKey}\nConsulta operationKey original. Não usa uma nova chave após timeout ou enquanto PENDING."
+      },
+      {
+        "id": "R17",
+        "text": "AMBIGUOUS ou pendente prolongado: recepção confere agenda e operação",
+        "api": "R17 · API e dados\nCHAMAR NESTA ETAPA\nGET /operations/{operationKey}\nRecepção confere agenda e operação. Sem endpoint de desbloqueio cego da trava ou cancelamento automático."
+      },
+      {
+        "id": "R18",
+        "text": "FAILED antes de gravar: explicar conflito / validação e rever proposta",
+        "api": "R18 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /operations/{operationKey}\nFAILED conhecido antes da escrita permite rever opções. Nova ação segura exige nova confirmação."
+      },
+      {
+        "id": "R19",
+        "text": "Paciente quer tentar outra opção?",
+        "api": "R19 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /operations/{operationKey}\nFAILED conhecido antes da escrita permite rever opções. Nova ação segura exige nova confirmação."
+      },
+      {
+        "id": "R20",
+        "text": "Reiniciar seleção de dados / vaga; nova chave só para nova ação segura",
+        "api": "R20 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /operations/{operationKey}\nFAILED conhecido antes da escrita permite rever opções. Nova ação segura exige nova confirmação."
+      },
+      {
+        "id": "R21",
+        "text": "Encerrar quando paciente não quer continuar",
+        "api": "R21 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nEncerramento ou atendimento humano ocorre na conversa do parceiro; nenhum endpoint fictício de conversa."
+      },
+      {
+        "id": "R22",
+        "text": "Pedido do paciente, dúvida ou baixa confiança: recepção assume",
+        "api": "R22 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nEncerramento ou atendimento humano ocorre na conversa do parceiro; nenhum endpoint fictício de conversa."
+      },
+      {
+        "id": "R23",
+        "text": "Operação ausente: aguardar requisição em trânsito; repetir somente mesma chave e corpo",
+        "api": "R23 · API e dados\nCHAMAR NESTA ETAPA\nGET /operations/{operationKey}\nSe a resposta original se perdeu, conferir chave. Repetição de escrita usa a mesma chave e corpo, nunca outra ação."
+      },
+      {
+        "id": "R24",
+        "text": "Resultado conferido; conversa e auditoria preservadas",
+        "api": "R24 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /operations/{operationKey}\nUsa o resultado reconciliado da escrita ou da consulta da operação; encerra a conversa sem nova gravação."
+      },
+      {
+        "id": "R25",
+        "text": "Trava local protege chamadas da Realmed. Não é reserva atômica no Stenci; recepção pode gravar em paralelo.",
+        "api": "R25 · API e dados\nSEM CHAMADA NOVA NESTA ETAPA\nDADOS / RELAÇÃO COM\nGET /operations/{operationKey}\nTrava local e reconciliação não são reserva atômica Stenci. Colisão externa exige conferência."
+      }
+    ]
+  }
+]

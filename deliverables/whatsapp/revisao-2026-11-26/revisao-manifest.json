@@ -1,0 +1,28 @@
+{
+  "reviewOnly": true,
+  "date": "2026-11-26",
+  "pages": 10,
+  "steps": 192,
+  "decisions": 48,
+  "apiCards": 192,
+  "statusCounts": {
+    "CONVERSA": 133,
+    "API PROPOSTA": 20,
+    "IMPLEMENTADO": 21,
+    "AJUSTAR REGRA": 18
+  },
+  "proposedRoutes": [
+    "GET /clinic-information",
+    "POST /evaluations/availability/search",
+    "POST /appointments/{appointmentId}/replacement-options",
+    "GET /absence-candidates",
+    "POST /absence-cases/{caseToken}/close",
+    "GET /incomplete-treatment-billing",
+    "GET /completion-candidates",
+    "GET /closure-notifications",
+    "GET /closure-notifications/{id}/recipients",
+    "POST /closure-notifications/{id}/results",
+    "POST /conversion-cases/{caseToken}/response"
+  ],
+  "messageTemplates": 22
+}

@@ -1,14 +1,22 @@
 const {
   normalize,
+  mergeClosedPeriods,
   matrixSchedules,
+  addDays,
+  localStart,
+  observedBlocks,
+  matchingSessions,
 } = require("../../backend/services/physiotherapyRotation");
+const maxCalendarReads = 1200;
+const nextStartHorizonDays = 90;
 function rotationOptions(input = {}) {
   if (input.kind === "options") return { kind: "options" };
   if (input.kind !== "availability")
     throw Object.assign(new Error("Consulta de rodízio inválida."), {
       status: 422,
     });
-  const request = normalize(input.request);
+  const closedPeriods = mergeClosedPeriods(input.closedPeriods);
+  const request = normalize(input.request, closedPeriods);
   const scheduleIds = Array.isArray(input.scheduleIds)
     ? [...new Set(input.scheduleIds)]
     : [];
@@ -20,7 +28,7 @@ function rotationOptions(input = {}) {
     throw Object.assign(new Error("Selecione até 40 agendas válidas."), {
       status: 422,
     });
-  return { kind: "availability", request, scheduleIds };
+  return { kind: "availability", request, scheduleIds, ...(closedPeriods.length ? { closedPeriods } : {}), ...(input.findNextStart === true ? { findNextStart: true } : {}) };
 }
 async function rotationRead(client, input) {
   const options = rotationOptions(input);
@@ -76,17 +84,57 @@ async function rotationRead(client, input) {
       new Error("Agenda fora da Realmed Matriz, de avaliação ou inativa."),
       { status: 422 },
     );
-  const tasks = options.scheduleIds.flatMap((scheduleId) =>
-    options.request.sessions.map((s) => ({ scheduleId, date: s.date })),
-  );
-  if (tasks.length > 1200)
+  const { request, scheduleIds } = options;
+  const snapshots = {};
+  const tasksFor = sessions => scheduleIds.flatMap(scheduleId => sessions
+    .filter(({ date }) => !Object.hasOwn(snapshots, `${scheduleId}:${date}`))
+    .map(({ date }) => ({ scheduleId, date })));
+  const tasks = tasksFor(request.sessions);
+  if (tasks.length > maxCalendarReads)
     throw Object.assign(
       new Error(
         "A consulta excede 1.200 agendas/datas. Reduza o número de agendas participantes.",
       ),
       { status: 422 },
     );
-  const snapshots = {};
+  await readCalendar(client, tasks, snapshots);
+  const originalSnapshots = { ...snapshots };
+  let nextStartDate = null, checkedThrough = null;
+  const blocksFor = observedBlocks(snapshots);
+  const fits = (series, readBlocks = blocksFor) => scheduleIds.some(scheduleId => matchingSessions(series, scheduleId, readBlocks));
+  if (options.findNextStart && !fits(request)) {
+    const first = request.sessions[0].date;
+    const { date: today, minute: nowMinute } = localStart(new Date().toISOString());
+    const futureBlocks = (scheduleId, date) => {
+      const day = blocksFor(scheduleId, date);
+      return date === today ? day.filter(block => block.base > nowMinute) : day;
+    };
+    const lastStart = addDays(first > today ? first : today, nextStartHorizonDays);
+    checkedThrough = first;
+    let reads = tasks.length;
+    let date = addDays(first, 1);
+    if (date < today) date = today;
+    while (date <= lastStart) {
+      const series = normalize({ ...request, startDate: date }, options.closedPeriods);
+      const start = series.sessions[0].date;
+      if (start > lastStart) break;
+      const pending = tasksFor(series.sessions);
+      if (reads + pending.length > maxCalendarReads ||
+          Date.now() + (Number(client.config?.timeoutMs) || 10000) >= client.deadlineAt) break;
+      await readCalendar(client, pending, snapshots);
+      reads += pending.length;
+      checkedThrough = start;
+      if (fits(series, futureBlocks)) {
+        nextStartDate = start;
+        break;
+      }
+      date = addDays(start, 1);
+    }
+  }
+  return { snapshots: originalSnapshots, nextStartDate, checkedThrough, fetchedAt: new Date().toISOString() };
+}
+
+async function readCalendar(client, tasks, snapshots) {
   for (let i = 0; i < tasks.length; i += 4) {
     const batch = await Promise.allSettled(
       tasks.slice(i, i + 4).map(async (task) => {
@@ -111,6 +159,5 @@ async function rotationRead(client, input) {
     const failed = batch.find((x) => x.status === "rejected");
     if (failed) throw failed.reason;
   }
-  return { snapshots, fetchedAt: new Date().toISOString() };
 }
 module.exports = { rotationOptions, rotationRead };

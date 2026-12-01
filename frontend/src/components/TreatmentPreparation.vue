@@ -37,10 +37,25 @@
               v-model="assessmentDate"
               :disabled="receptionClosed || !canEdit || busy"
           /></label>
+          <label class="flex items-center gap-3 font-semibold">
+            <input v-model="indicatedTreatment" type="checkbox" class="h-5 w-5 shrink-0" />
+            Tratamento por indicação
+          </label>
+          <label v-if="indicatedTreatment" class="max-w-sm">
+            Fisioterapeuta que indicou
+            <select v-model="referringPhysiotherapist" class="input" :disabled="referralLoading" required>
+              <option value="">Selecione o fisioterapeuta</option>
+              <option v-if="process.referring_physiotherapist_id && !referralProfessionals.some(p => p.id === process.referring_physiotherapist_id)"
+                :value="String(process.referring_physiotherapist_id)">{{ process.referring_physiotherapist_name }}</option>
+              <option v-for="item in referralProfessionals" :key="item.id" :value="String(item.id)">{{ item.full_name }}</option>
+            </select>
+            <span v-if="referralLoading" role="status">Carregando fisioterapeutas…</span>
+            <span v-if="referralError" role="alert" class="text-red-700">{{ referralError }}</span>
+          </label>
           <button type="submit" class="sr-only">Salvar dados da recepção</button>
         </fieldset>
       </form>
-      
+      <slot name="reception-attachments" />
       <div v-if="canEdit || (!receptionClosed && canFinalizeReception)" class="treatment-stage-footer">
         <TreatmentStageActions
           :process="process"
@@ -287,6 +302,7 @@ import TableActionToolbar from './TableActionToolbar.vue'
 import TreatmentCardToggle from './TreatmentCardToggle.vue'
 import TreatmentStageActions from './TreatmentStageActions.vue'
 import { treatmentStageClosed } from '@/utils/treatmentStages'
+import { requiredGuideTypes } from '@/utils/guideLabels'
 import MaskedDateInput from './MaskedDateInput.vue'
 const props = defineProps<{
   process: any
@@ -318,6 +334,9 @@ const receptionOpen = ref(false),
   quantity = ref(1)
 const centralBaseline = ref(''),
   receptionBaseline = ref('')
+const indicatedTreatment = ref(false), referringPhysiotherapist = ref('')
+const referralProfessionals = ref<Array<{ id: number; full_name: string }>>([])
+const referralLoading = ref(false), referralError = ref('')
 const receptionClosed = computed(() => treatmentStageClosed(props.process, 'reception'))
 const centralClosed = computed(() => treatmentStageClosed(props.process, 'central'))
 const { canOperational } = useAuthUser()
@@ -384,14 +403,19 @@ async function finalizeReception() {
   return !receptionOpen.value || (await saveReception())
 }
 const centralMissing = computed(() => {
+  const selectedInsurance = patientInsurances.value.find(item => String(item.id) === String(form.patient_insurance_id))
+  const policy = String(form.patient_insurance_id || '') === String(props.process.patient_insurance_id || '')
+    ? props.process.required_guide_documents : selectedInsurance?.required_guide_documents
+  const continuation = Boolean(props.process.continuation_of_id || props.process.legacy_continuation)
+  const required = requiredGuideTypes(policy, continuation)
   const requirements = [
     ['CONSULTATION','CONSULTATION_GUIDE','Consulta / avaliação'],
     ['PHYSIOTHERAPY','PHYSIOTHERAPY_GUIDE','Sessão de fisioterapia'],
     ['ELECTROSTIMULATION','ELECTROSTIMULATION','Eletroestimulação'],
   ]
   return requirements.flatMap(([type,document,label]) => [
-    ...((props.process.procedures || []).some((p:any) => p.type === type && Number(p.requested_quantity)>0) ? [] : ['Procedimento: '+label]),
-    ...((props.process.documents || []).some((d:any) => d.document_type === document && !d.deleted_at && (d.document_role === 'GENERATED' || d.is_usable === true || d.is_usable === 1)) ? [] : ['Guia: '+label]),
+    ...((continuation && type === 'CONSULTATION') || (props.process.procedures || []).some((p:any) => p.type === type && Number(p.requested_quantity)>0) ? [] : ['Procedimento: '+label]),
+    ...(!required.includes(document) || (props.process.documents || []).some((d:any) => d.document_type === document && !d.deleted_at && (d.document_role === 'GENERATED' || d.is_usable === true || d.is_usable === 1)) ? [] : ['Guia: '+label]),
   ])
 })
 async function finalizeCentral() {
@@ -419,11 +443,27 @@ const date = (v: string) =>
   v ? new Date(String(v).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-BR') : 'Não informada'
 function toggleReception() {
   receptionOpen.value = !receptionOpen.value
-  if (receptionOpen.value) {
-    assessmentDate.value = String(props.process.assessment_date || '').slice(0, 10)
-    receptionBaseline.value = assessmentDate.value
-  }
+  if (receptionOpen.value) hydrateReception()
 }
+const referralSelection = () => indicatedTreatment.value ? referringPhysiotherapist.value : null
+const receptionSnapshot = () => JSON.stringify([assessmentDate.value, referralSelection()])
+function hydrateReception() {
+  assessmentDate.value = String(props.process.assessment_date || '').slice(0, 10)
+  referringPhysiotherapist.value = String(props.process.referring_physiotherapist_id || '')
+  indicatedTreatment.value = Boolean(referringPhysiotherapist.value)
+  receptionBaseline.value = receptionSnapshot()
+}
+watch([indicatedTreatment, () => props.canEdit, () => props.process.id], async ([indicated, editable, processId]) => {
+  if (!indicated || !editable || receptionClosed.value) return
+  referralLoading.value = true
+  referralError.value = ''
+  try {
+    const result = (await api.get(`/guide-processes/${processId}/reception-options`)).data
+    if (props.process.id === processId) referralProfessionals.value = result.professionals
+  } catch {
+    if (props.process.id === processId) referralError.value = 'Não foi possível carregar os fisioterapeutas. Desmarque e selecione a indicação novamente para tentar.'
+  } finally { if (props.process.id === processId) referralLoading.value = false }
+})
 const centralSnapshot = () => JSON.stringify(fields.map((field) => form[field]))
 function hydrateCentral() {
   for (const field of fields)
@@ -455,13 +495,13 @@ onBeforeRouteUpdate(() => {
   if (busy.value) return false
   const dirty =
     (centralOpen.value && centralSnapshot() !== centralBaseline.value) ||
-    (receptionOpen.value && assessmentDate.value !== receptionBaseline.value)
+    (receptionOpen.value && receptionSnapshot() !== receptionBaseline.value)
   return (
     !dirty || window.confirm('Há alterações não salvas nos dados do tratamento. Sair mesmo assim?')
   )
 })
 defineExpose({
-  hasDraft: () => (centralOpen.value && centralSnapshot() !== centralBaseline.value) || (receptionOpen.value && assessmentDate.value !== receptionBaseline.value),
+  hasDraft: () => (centralOpen.value && centralSnapshot() !== centralBaseline.value) || (receptionOpen.value && receptionSnapshot() !== receptionBaseline.value),
   async saveDraftForDocuments() {
     if (!centralOpen.value || centralSnapshot() === centralBaseline.value) return true
     if (!props.canEdit || centralClosed.value || busy.value) {
@@ -471,7 +511,7 @@ defineExpose({
     }
     return saveCentral()
   },
-  discardDraft: () => { hydrateCentral(); assessmentDate.value=String(props.process.assessment_date || '').slice(0,10); receptionBaseline.value=assessmentDate.value },
+  discardDraft: () => { hydrateCentral(); hydrateReception() },
   async reveal() {
     if (!centralOpen.value) await toggleCentral()
     await nextTick()
@@ -483,10 +523,7 @@ watch(
     if (busy.value) return
     // Other stages can update shared fields: refresh only forms without local edits.
     if (centralOpen.value && centralSnapshot() === centralBaseline.value) hydrateCentral()
-    if (receptionOpen.value && assessmentDate.value === receptionBaseline.value) {
-      assessmentDate.value = String(props.process.assessment_date || '').slice(0, 10)
-      receptionBaseline.value = assessmentDate.value
-    }
+    if (receptionOpen.value && receptionSnapshot() === receptionBaseline.value) hydrateReception()
   },
 )
 // A confirmed rotation updates only the executor, preserving other local drafts.
@@ -525,7 +562,7 @@ async function update(payload: any, area: 'reception' | 'central' = 'central') {
   try {
     const saved = (await api.put('/guide-processes/' + props.process.id, payload)).data
     if (area === 'central') centralBaseline.value = centralSnapshot()
-    else receptionBaseline.value = assessmentDate.value
+    else receptionBaseline.value = receptionSnapshot()
     message.value =
       area === 'central' ? 'Preparação salva com sucesso.' : 'Dados da recepção salvos com sucesso.'
     emit('updated', saved)
@@ -538,8 +575,18 @@ async function update(payload: any, area: 'reception' | 'central' = 'central') {
     busy.value = false
   }
 }
-function saveReception() {
-  return update({ assessment_date: assessmentDate.value || null }, 'reception')
+async function saveReception() {
+  const referral = referralSelection()
+  if (referral === '') {
+    feedbackArea.value = 'reception'
+    error.value = true
+    message.value = 'Selecione o fisioterapeuta que indicou o tratamento.'
+    return false
+  }
+  const [, savedReferral] = JSON.parse(receptionBaseline.value || '[null,null]')
+  return update({ assessment_date: assessmentDate.value || null,
+    ...(referral !== savedReferral ? { referring_physiotherapist_id: referral ? Number(referral) : null } : {}),
+  }, 'reception')
 }
 function saveCentral() {
   return update(

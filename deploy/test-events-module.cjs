@@ -11,10 +11,22 @@ const root=path.resolve(__dirname,'..'),dep=name=>require(path.join(root,'backen
   const secret=crypto.randomBytes(32).toString('hex');Object.assign(env,{DB_NAME:database,JWT_SECRET:secret,PERMISSIONS_ENABLED:'true',NODE_ENV:'test'});
   const envPath=path.join(temp,'.env');fs.writeFileSync(envPath,Object.entries(env).map(([k,v])=>k+'='+JSON.stringify(String(v))).join('\n'),{mode:0o600});process.env.DOTENV_CONFIG_PATH=envPath;process.chdir(temp);
   db=dep('knex')({client:'mysql2',connection:{...connection,database}});
-  for(const file of ['001_create_people.js','002_create_users.js','20250520000031_create_user_permissions.js','20260916000001_add_stenci_users.js','20261014000001_create_inventory.js','20261112000001_event_confirmations.js','20261112000002_events.js'])await require(path.join(root,'backend/migrations',file)).up(db);
+  for (const file of [
+    '001_create_people.js',
+    '002_create_users.js',
+    '20250520000031_create_user_permissions.js',
+    '20260916000001_add_stenci_users.js',
+    '20261014000001_create_inventory.js',
+    '20261019000005_consumption_and_purchase_orders.js',
+    '20261106000001_add_local_authentication.js',
+    '20261112000001_event_confirmations.js',
+    '20261112000002_events.js',
+    '20261123000006_supplier_purchase_portal.js',
+  ]) await require(path.join(root,'backend/migrations',file)).up(db);
   const [person]=await db('people').insert({full_name:'Administrador de teste'}),[actor]=await db('users').insert({username:'admin-events',role:'admin',status:'active',person_id:person});
   const [person2]=await db('people').insert({full_name:'Pessoa de teste'}),[user]=await db('users').insert({username:'user-events',role:'user',status:'active',person_id:person2});
   const legacy={event_slug:'realmed-2026',submission_key:crypto.randomUUID(),payload_hash:'legacy',participant_name:'Ana de teste',companion_names:JSON.stringify(['Acompanhante Um','Acompanhante Dois']),companion_count:2,created_at:'2026-11-12 12:00:00'};
+  await db('events').insert({slug:'other-event',name:'Outro evento',event_date:'2026-11-15',event_time:'19:30',location_name:'Local de teste',address:'Rua de teste',confirmation_path:'/outro-convite'});
   await db('event_confirmations').insert([legacy,{...legacy,submission_key:crypto.randomUUID(),participant_name:'Bia de teste',companion_names:'[]',companion_count:0},{...legacy,event_slug:'other-event',submission_key:crypto.randomUUID(),participant_name:'Não pode aparecer'}]);
   const express=dep('express'),jwt=dep('jsonwebtoken'),app=express();app.use(express.json());pool=require(path.join(root,'backend/db'));
   permissions=require(path.join(root,'backend/routes/permissoes'));app.use('/api/permissoes',permissions);
@@ -23,9 +35,16 @@ const root=path.resolve(__dirname,'..'),dep=name=>require(path.join(root,'backen
   async function call(method,url,body,status=200,id=actor){const response=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(id?{Authorization:'Bearer '+jwt.sign({id,role:'admin'},secret)}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});const data=await response.json();assert.equal(response.status,status,method+' '+url+': '+JSON.stringify(data));return data}
   const endpoint='/events/realmed-2026/confirmations';
   await call('GET',endpoint,undefined,401,null);await call('GET',endpoint,undefined,403,user);
+  await call('GET','/events',undefined,401,null);await call('GET','/events',undefined,403,user);
   assert.ok((await call('GET','/permissoes/catalog')).some(row=>row.key==='events'));
   const grant={permissions:[{moduleKey:'events',canView:true,canCreate:false,canEdit:false,canDelete:false}]};await call('POST','/permissoes/'+user,grant);
   assert.equal((await call('GET','/permissoes/'+user)).permissions.find(row=>row.moduleKey==='events').canView,true);
+  const catalog=await call('GET','/events',undefined,200,user);
+  assert.deepEqual(catalog.items,[
+    {slug:'realmed-2026',name:'Confraternização 2026',event_date:'2026-12-10'},
+    {slug:'other-event',name:'Outro evento',event_date:'2026-11-15'},
+  ]);
+  assert.equal((await call('GET','/events/other-event/confirmations',undefined,200,user)).items.length,1);
   const list=await call('GET',endpoint,undefined,200,user);assert.equal(list.event.name,'Confraternização 2026');assert.deepEqual(list.summary,{confirmations:2,companions:2,total_people:4});assert.equal(list.items.length,2);assert.equal(list.items.find(row=>row.participant_name==='Ana de teste').companion_names.length,2,'Existing multiple companions are preserved');assert.equal(list.items[0].submission_key,undefined);assert.equal(list.items[0].payload_hash,undefined);
   const second=await call('GET',endpoint+'?page=2&pageSize=1&sort=name',undefined,200,user);assert.equal(second.items[0].participant_name,'Bia de teste');assert.equal(second.pagination.total,2);
   assert.equal((await call('GET',endpoint+'?search=Acompanhante%20Dois',undefined,200,user)).items.length,1);

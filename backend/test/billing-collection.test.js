@@ -2,6 +2,7 @@ const test = require("node:test"),
   assert = require("node:assert/strict");
 const {
   normalizeDay,
+  normalizeCapacityDay,
   agendaSummary,
   daysBetween,
 } = require("../services/billingAgendaCollection");
@@ -26,6 +27,11 @@ test("daily snapshot deduplicates appointments across agendas and fails on confl
   assert.equal(rows.length, 1);
   assert.equal(rows[0].is_evaluation, true);
   assert.equal(rows[0].is_session, true);
+  snapshots[0].data.items[0].is_fit_in = true;
+  assert.equal(normalizeDay("branch", "2026-10-19", snapshots)[0].is_fit_in, true);
+  snapshots[0].data.slots = ["2026-10-19T12:00:00Z", "2026-10-19T12:01:00Z"];
+  const capacity = normalizeCapacityDay("branch", "2026-10-19", snapshots, new Date("2026-10-19T13:00:00Z"));
+  assert.deepEqual(JSON.parse(capacity[0].slots), ["2026-10-19T12:00:00Z", "2026-10-19T12:01:00Z"]);
   snapshots[1].data.items[0].status = "missed";
   assert.throws(() => normalizeDay("branch", "2026-10-19", snapshots), {
     code: "STENCI_DUPLICATE_CONFLICT",
@@ -125,6 +131,23 @@ test("dedicated account always logs out before results and rejects changed ident
   });
   await read([{ kind: "schedules" }]);
   assert.deepEqual(events, ["login", "read", "logout"]);
+  events = [];
+  const auditRead = serviceBatch({
+    store,
+    configFactory: () => ({ branchId: "b" }),
+    serviceFactory: () => ({
+      authenticateUser: async () => { events.push("login"); return { stenci_user_id: "id" }; },
+      billingRead: async () => { events.push("billing-read"); return { items: [] }; },
+      appointmentAuditRead: async () => { events.push("audit-read"); return { appointmentId: "a".repeat(24), events: [] }; },
+      patientAppointmentHistoryRead: async () => { events.push("history-read"); return { patientId: "b".repeat(24), items: [] }; },
+      logout: async () => { events.push("logout"); },
+    }),
+  });
+  await auditRead([{ kind: "appointmentAudit", appointmentId: "a".repeat(24) }]);
+  assert.deepEqual(events, ["login", "audit-read", "logout"]);
+  events = [];
+  await auditRead([{ kind: "patientAppointmentHistory", patientId: "b".repeat(24) }]);
+  assert.deepEqual(events, ["login", "history-read", "logout"]);
   events = [];
   await assert.rejects(
     serviceBatch({

@@ -29,10 +29,15 @@ function normalizeEvent(input = {}) {
   const name = text(input.name, 180)
   const startDate = dateOnly(input.startDate)
   const endDate = dateOnly(input.endDate)
-  if (!['HOLIDAY', 'CAMPAIGN', 'OTHER'].includes(type)) throw fail('Escolha um tipo de evento válido.')
+  const closure = ['HOLIDAY','RECESS','COLLECTIVE_VACATION'].includes(type)
+  if (!['HOLIDAY', 'RECESS', 'COLLECTIVE_VACATION', 'CAMPAIGN', 'OTHER'].includes(type)) throw fail('Escolha um tipo de evento válido.')
   if (!['DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED'].includes(status)) throw fail('Escolha uma situação válida.')
   if (!name) throw fail('Informe o nome do evento.')
-  if (!startDate || !endDate || endDate < startDate) throw fail('Informe um período válido.')
+  if (!startDate || !endDate || endDate < startDate || new Date(startDate+'T12:00:00Z').toISOString().slice(0,10)!==startDate || new Date(endDate+'T12:00:00Z').toISOString().slice(0,10)!==endDate) throw fail('Informe um período válido.')
+  const placeIds = closure ? (Array.isArray(input.placeIds) ? [...new Set(input.placeIds)] : []) : []
+  const advanceDays = closure ? Number(input.advanceDays ?? 10) : null
+  if (closure && (placeIds.some(p=>typeof p!=='string'||!/^[a-f0-9]{24,32}$/i.test(p)) || !Number.isSafeInteger(advanceDays) || advanceDays<0 || advanceDays>365 || (status==='ACTIVE'&&!placeIds.length))) throw fail('Selecione as unidades e uma antecedência de 0 a 365 dias.',422,'HOLIDAY_CONFIGURATION_INVALID')
+  if (closure && (Date.parse(endDate)-Date.parse(startDate))/86400000+advanceDays>730) throw fail('O período com a antecedência deve ter no máximo 731 dias.')
   const message = text(input.message, 4000)
   if (type === 'CAMPAIGN' && !message) throw fail('Informe o texto da campanha.')
   const sendAt = type === 'CAMPAIGN' ? clinicDateTime(input.sendAt) : null
@@ -47,7 +52,7 @@ function normalizeEvent(input = {}) {
   if (!['ALL', 'ACTIVE', 'ABSENT'].includes(patientStatus)) throw fail('Situação de paciente inválida.')
   if (!['ALL', 'FEMALE', 'MALE'].includes(gender)) throw fail('Sexo do público inválido.')
   if ((ageMin != null && (!Number.isInteger(ageMin) || ageMin < 0 || ageMin > 130)) || (ageMax != null && (!Number.isInteger(ageMax) || ageMax < 0 || ageMax > 130)) || (ageMin != null && ageMax != null && ageMax < ageMin)) throw fail('Faixa etária inválida.')
-  return { type, name, start_date: startDate, end_date: endDate, message, audience: JSON.stringify({ patientStatus, gender, ageMin, ageMax, services }), send_at: sendAt, send_deadline_at: sendDeadlineAt, status }
+  return { type, name, start_date: startDate, end_date: endDate, message, audience: JSON.stringify({ patientStatus, gender, ageMin, ageMax, services }), send_at: sendAt, send_deadline_at: sendDeadlineAt, status,place_ids:closure?JSON.stringify(placeIds):null,notice_days:advanceDays }
 }
 
 function normalizeAbsenceChoice(value) {
@@ -56,13 +61,13 @@ function normalizeAbsenceChoice(value) {
   return choice
 }
 
-function normalizeSurvey(input = {}) {
+function normalizeSurvey(input = {},{allowLegacyRecommendation=false}={}) {
   const rating = (key, label) => {
     const value = Number(input[key])
     if (!Number.isInteger(value) || value < 1 || value > 5) throw fail(`Informe uma nota de 1 a 5 para ${label}.`)
     return value
   }
-  if (typeof input.wouldRecommend !== 'boolean') throw fail('Informe se recomendaria a clínica.')
+  if (!(allowLegacyRecommendation&&typeof input.wouldRecommend==='boolean') && (!Number.isInteger(input.wouldRecommend)||input.wouldRecommend<1||input.wouldRecommend>10)) throw fail('Informe uma nota inteira de 1 a 10 para recomendar a Realmed.',422,'SURVEY_RECOMMENDATION_INVALID')
   return {
     structureRating: rating('structureRating', 'estrutura'),
     serviceRating: rating('serviceRating', 'atendimento'),
@@ -84,14 +89,17 @@ async function audit(trx, eventType, entityType, entityId, options = {}) {
   })
 }
 
-async function absenceReport(db, branchId, input = {}) {
-  const date = dateOnly(input.date) || localToday()
-  if (date > localToday()) throw fail('A data do relatório não pode estar no futuro.')
+async function absenceReport(db, branchId, input = {},now=new Date()) {
+  if(!input||typeof input!=='object'||Array.isArray(input))throw fail('Informe um objeto com date opcional.',400,'ABSENCE_INPUT_INVALID')
+  if(Object.keys(input).some(k=>!['date'].includes(k)))throw fail('A quantidade de faltas é definida em Configurações → Atendimento WhatsApp; envie somente date opcional.',422,'ABSENCE_SETTINGS_ONLY')
+  const date = input.date==null ? localToday(now) : dateOnly(input.date)
+  if (!date || new Date(date+'T12:00:00Z').toISOString().slice(0,10)!==date || date > localToday(now)) throw fail('Informe uma data válida, de hoje ou anterior.',422,'ABSENCE_DATE_INVALID')
+  const configuration=await require('./whatsappHandoff').settings(db,branchId)
   const oldest = await db('billing_collection_days').where({ branch_id: branchId }).where('service_date', '<=', date).min('service_date as first').first()
-  const historyStart = dateOnly(input.historyStart) || (oldest?.first ? asDate(oldest.first) : date.slice(0, 7) + '-01')
+  const historyStart = oldest?.first ? asDate(oldest.first) : date.slice(0, 7) + '-01'
   if (historyStart > date) throw fail('O início do histórico deve ser anterior à data do relatório.')
-  const rule = input.rule || 'total3'
-  if (!['total3', 'prior3'].includes(rule)) throw fail('Regra de faltas inválida.')
+  const rule = 'total3'
+  await require('./billingAgendaCollection').enqueueRange(db,branchId,oldest?.first?date:historyStart,date,now)
   const [rows, coverage] = await Promise.all([
     db('billing_stenci_appointments as a')
       .leftJoin('patients as p', function () { this.on('p.external_id', '=', 'a.patient_external_id').andOnVal('p.external_source', 'STENCI') })
@@ -100,8 +108,8 @@ async function absenceReport(db, branchId, input = {}) {
     db('billing_collection_days').where({ branch_id: branchId }).whereBetween('service_date', [historyStart, date]),
   ])
   const contacts = rows.filter(row => row.phone).map(row => ({ external_id: row.patient_external_id, phone: row.phone }))
-  const minimumMisses = input.minimumMisses == null ? 3 : Number(input.minimumMisses)
-  return buildAbsenceReport({ rows, coverage, date, historyStart, rule, minimumMisses, contacts })
+  const minimumMisses = configuration.absenceMinimumMisses
+  return {...buildAbsenceReport({ rows, coverage, date, historyStart, rule, minimumMisses, contacts }),settingsRevision:configuration.revision}
 }
 
 function batchResponse(row) {
@@ -109,14 +117,17 @@ function batchResponse(row) {
   return { ...row, report_date: asDate(row.report_date), history_start: row.history_start ? asDate(row.history_start) : undefined, coverage: parseJson(row.coverage), minimum_misses: Number(row.minimum_misses), eligible_total: Number(row.eligible_total), contactable_total: Number(row.contactable_total), excluded_no_phone: Number(row.excluded_no_phone) }
 }
 
-async function createAbsenceBatch(db, branchId, input = {}) {
-  const report = await absenceReport(db, branchId, input)
+async function createAbsenceBatch(db, branchId, input = {},now=new Date()) {
+  const report = await absenceReport(db, branchId, input,now)
   if (!report.coverage.complete) throw fail('A coleta do período ainda está incompleta. Atualize o relatório antes do contato.', 409, 'ABSENCE_COVERAGE_INCOMPLETE')
   return db.transaction(async trx => {
+    await trx('whatsapp_integration_settings').insert({branch_id:branchId,revision:0}).onConflict('branch_id').ignore()
+    const settings=await trx('whatsapp_integration_settings').where({branch_id:branchId}).forUpdate().first()
+    if(Number(settings.revision)!==report.settingsRevision)throw fail('Os parâmetros de faltas mudaram durante a consulta. Consulte novamente.',409,'WHATSAPP_SETTINGS_CONFLICT')
     let batch = await trx('whatsapp_absence_batches').where({ branch_id: branchId, report_date: report.date, history_start: report.historyStart, rule: report.rule, minimum_misses: report.minimumMisses }).forUpdate().first()
     if (!batch) {
       const contactable = report.items.filter(item => phone(item.phone))
-      const [id] = await trx('whatsapp_absence_batches').insert({ branch_id: branchId, report_date: report.date, history_start: report.historyStart, rule: report.rule, minimum_misses: report.minimumMisses, eligible_total: report.items.length, contactable_total: contactable.length, excluded_no_phone: report.items.length - contactable.length, coverage: JSON.stringify(report.coverage) })
+      const [id] = await trx('whatsapp_absence_batches').insert({ branch_id: branchId, report_date: report.date, history_start: report.historyStart, rule: report.rule, minimum_misses: report.minimumMisses,settings_revision:report.settingsRevision, eligible_total: report.items.length, contactable_total: contactable.length, excluded_no_phone: report.items.length - contactable.length, coverage: JSON.stringify(report.coverage) })
       batch = await trx('whatsapp_absence_batches').where({ id, branch_id: branchId }).first()
       for (const item of contactable) await trx('whatsapp_absence_cases').insert({ batch_id: id, case_token: token(), patient_external_id: item.id, patient_name: item.patient_name, phone: phone(item.phone), absence_snapshot: JSON.stringify({ dailyMisses: item.daily_misses, priorMisses: item.prior_misses, totalMisses: item.total_misses, agendas: item.agendas, places: item.places, history: item.history }) })
       await audit(trx, 'ABSENCE_BATCH_CREATED', 'absence_batch', id, { metadata: { eligible: report.items.length, contactable: contactable.length } })
@@ -128,16 +139,20 @@ async function createAbsenceBatch(db, branchId, input = {}) {
 async function listAppointmentsByStatus(db, branchId, status, input = {}) {
   if (!['scheduled', 'confirmed'].includes(status)) throw fail('Situação de agenda inválida.')
   const from = dateOnly(input.from) || localToday()
-  const days = input.days == null ? 2 : Number(input.days)
+  const days = input.days == null ? (status === 'confirmed' ? 1 : 2) : Number(input.days)
   if (!Number.isSafeInteger(days) || days < 1 || days > 7) throw fail('Período da agenda inválido.')
   const endDate = new Date(from + 'T12:00:00-03:00')
   endDate.setUTCDate(endDate.getUTCDate() + days - 1)
   const to = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(endDate)
+  // Pull queries can request future dates (including holiday notices). Queue a
+  // real snapshot; an uncollected day must never silently mean "no patients".
+  await require('./billingAgendaCollection').enqueueRange(db, branchId, from, to)
   const [rows, coverage] = await Promise.all([
     db('billing_stenci_appointments as a')
       .leftJoin('patients as p', function () { this.on('p.external_id', '=', 'a.patient_external_id').andOnVal('p.external_source', 'STENCI') })
+      .leftJoin('whatsapp_service_mappings as wm', function () { this.on('wm.branch_id', '=', 'a.branch_id').andOn('wm.schedule_id', '=', 'a.schedule_id').andOnVal('wm.active', 1) })
       .where({ 'a.branch_id': branchId, 'a.status': status }).whereBetween('a.service_date', [from, to])
-      .select('a.external_id', 'a.patient_external_id', 'a.patient_name', 'a.service_date', 'a.start_at', 'a.schedule_id', 'a.schedule_name', 'a.is_evaluation', 'a.is_physiotherapy', 'a.is_session', 'a.expenses', 'p.phone')
+      .select('a.external_id', 'a.patient_external_id', 'a.patient_name', 'a.service_date', 'a.start_at', 'a.schedule_id', 'a.schedule_name', 'a.schedule_memberships', 'a.is_evaluation', 'a.is_physiotherapy', 'a.is_session', 'a.expenses', 'a.collected_at', 'p.phone', 'wm.modality as mapped_modality')
       .orderBy('a.service_date').orderBy('a.start_at').orderBy('a.external_id'),
     db('billing_collection_days').where({ branch_id: branchId }).whereBetween('service_date', [from, to]),
   ])
@@ -146,11 +161,52 @@ async function listAppointmentsByStatus(db, branchId, status, input = {}) {
     const date = new Date(from + 'T12:00:00-03:00'); date.setUTCDate(date.getUTCDate() + index)
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(date)
   })
+  const configuredLocations = await require('./whatsappHandoff').locations(db, branchId)
   return {
-    status, from, to,
+    branchId, status, from, to, serverTime: new Date().toISOString(),
     coverage: { complete: expected.every(date => completeDates.has(date)), completeDates: expected.filter(date => completeDates.has(date)), missingDates: expected.filter(date => !completeDates.has(date)) },
-    items: rows.map(row => ({ appointmentId: row.external_id, patientId: row.patient_external_id, patientName: row.patient_name, phone: phone(row.phone), date: asDate(row.service_date), startAt: row.start_at, scheduleId: row.schedule_id, scheduleName: row.schedule_name, modality: row.is_evaluation ? 'EVALUATION' : row.is_physiotherapy || row.is_session ? 'PHYSIOTHERAPY' : 'OTHER', expenses: parseJson(row.expenses) || [] })),
+    items: rows.map(row => {
+      const inferred = row.is_evaluation ? 'EVALUATION' : row.is_physiotherapy || row.is_session ? 'PHYSIOTHERAPY' : 'OTHER'
+      return { appointmentId: row.external_id, patientId: row.patient_external_id, patientName: row.patient_name, phone: phone(row.phone), date: asDate(row.service_date), startAt: row.start_at, scheduleId: row.schedule_id, scheduleName: row.schedule_name, status, collectedAt: row.collected_at || null, ...require('./whatsappHandoff').appointmentLocation(row, configuredLocations.items), modality: row.mapped_modality || inferred, modalityConfigured: Boolean(row.mapped_modality), expenses: parseJson(row.expenses) || [] }
+    }),
   }
+}
+
+const WHATSAPP_MODALITIES = new Set(['EVALUATION', 'PHYSIOTHERAPY', 'PILATES', 'AESTHETICS', 'OTHER'])
+
+async function serviceMappingOptions(db, branchId) {
+  const rows = await db('billing_stenci_appointments as a')
+    .leftJoin('whatsapp_service_mappings as wm', function () { this.on('wm.branch_id', '=', 'a.branch_id').andOn('wm.schedule_id', '=', 'a.schedule_id') })
+    .where({ 'a.branch_id': branchId }).whereNotNull('a.schedule_id')
+    .groupBy('a.schedule_id', 'a.schedule_name', 'wm.modality', 'wm.active', 'wm.revision')
+    .select('a.schedule_id', 'a.schedule_name', 'wm.modality', 'wm.active', 'wm.revision')
+    .orderBy('a.schedule_name').orderBy('a.schedule_id')
+  return { items: rows.map(row => ({ id: row.schedule_id, scheduleId: row.schedule_id, scheduleName: row.schedule_name, modality: row.modality || null, active: row.modality ? Boolean(row.active) : false, revision: Number(row.revision || 0), configured: Boolean(row.modality) })) }
+}
+
+async function saveServiceMappings(db, branchId, input = {}, actorUserId = null) {
+  const source = Array.isArray(input.items) ? input.items : []
+  if (!source.length || source.length > 200) throw fail('Informe de 1 a 200 agendas para mapear.', 422, 'WHATSAPP_SERVICE_MAPPINGS_INVALID')
+  const items = source.map(item => {
+    const scheduleId = String(item?.scheduleId || '').trim(), scheduleName = String(item?.scheduleName || '').trim().slice(0, 180)
+    const modality = String(item?.modality || '').trim().toUpperCase(), expectedRevision = Number(item?.revision || 0)
+    if (!/^[a-f0-9]{24,32}$/i.test(scheduleId) || !WHATSAPP_MODALITIES.has(modality) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw fail('Agenda ou modalidade inválida.', 422, 'WHATSAPP_SERVICE_MAPPING_INVALID')
+    return { scheduleId, scheduleName: scheduleName || null, modality, active: item.active !== false, expectedRevision }
+  })
+  if (new Set(items.map(item => item.scheduleId)).size !== items.length) throw fail('A mesma agenda foi informada mais de uma vez.', 422, 'WHATSAPP_SERVICE_MAPPING_DUPLICATE')
+  return db.transaction(async trx => {
+    const saved = []
+    for (const item of items) {
+      const current = await trx('whatsapp_service_mappings').where({ branch_id: branchId, schedule_id: item.scheduleId }).forUpdate().first()
+      if ((current && item.expectedRevision !== Number(current.revision)) || (!current && item.expectedRevision !== 0)) throw fail('O mapeamento foi alterado por outro usuário. Atualize a lista.', 409, 'WHATSAPP_SERVICE_MAPPING_CONFLICT')
+      const revision = current ? Number(current.revision) + 1 : 1
+      if (current) await trx('whatsapp_service_mappings').where({ id: current.id, revision: current.revision }).update({ schedule_name: item.scheduleName, modality: item.modality, active: item.active, revision, updated_by: actorUserId, updated_at: trx.fn.now() })
+      else await trx('whatsapp_service_mappings').insert({ branch_id: branchId, schedule_id: item.scheduleId, schedule_name: item.scheduleName, modality: item.modality, active: item.active, revision, updated_by: actorUserId })
+      await audit(trx, 'SERVICE_MAPPING_UPDATED', 'whatsapp_service_mapping', item.scheduleId, { actorUserId, metadata: { modality: item.modality, active: item.active, revision } })
+      saved.push({ id: item.scheduleId, scheduleId: item.scheduleId, scheduleName: item.scheduleName, modality: item.modality, active: item.active, revision, configured: true })
+    }
+    return { items: saved }
+  })
 }
 
 const normalizedGender = value => {
@@ -211,19 +267,23 @@ async function approveCampaign(db, eventId, revision, actorId, branchId) {
     const event = await trx('whatsapp_events').where({ id: eventId, branch_id: branchId }).whereNull('deleted_at').forUpdate().first()
     if (!event) throw fail('Campanha não encontrada.', 404, 'CAMPAIGN_NOT_FOUND')
     if (Number(event.revision) !== Number(revision)) throw fail('Outra pessoa alterou a campanha. Recarregue antes de aprovar.', 409, 'WHATSAPP_EVENT_CONFLICT')
+    if (['API_READY', 'PENDING', 'FAILED', 'SENDING', 'DELIVERED'].includes(event.webhook_status)) {
+      const [{ total }] = await trx('whatsapp_campaign_recipients').where({ event_id: eventId, event_revision: revision }).count({ total: 'id' })
+      return { eventId, revision: Number(revision), recipients: Number(total), sendAt: event.send_at, sendDeadlineAt: event.send_deadline_at, deliveryMode: 'API_PULL', repeated: true }
+    }
     const preview = await campaignPreview(trx, event)
     await trx('whatsapp_campaign_recipients').where({ event_id: eventId, event_revision: revision }).delete()
     if (preview.recipients.length) await trx('whatsapp_campaign_recipients').insert(preview.recipients.map(item => ({ event_id: eventId, event_revision: revision, patient_external_id: item.patientId, patient_name: item.patientName, phone: item.phone, snapshot: JSON.stringify(item.snapshot) })))
-    await trx('whatsapp_events').where({ id: eventId, branch_id: branchId }).update({ status: 'ACTIVE', webhook_status: 'PENDING', webhook_attempts: 0, webhook_retry_at: event.send_at, webhook_error_code: null, updated_by: actorId, updated_at: trx.fn.now() })
+    await trx('whatsapp_events').where({ id: eventId, branch_id: branchId }).update({ status: 'ACTIVE', webhook_status: 'API_READY', webhook_attempts: 0, webhook_retry_at: null, webhook_error_code: null, updated_by: actorId, updated_at: trx.fn.now() })
     await audit(trx, 'CAMPAIGN_APPROVED', 'whatsapp_event', eventId, { actorId, metadata: { revision: Number(revision), recipients: preview.total } })
-    return { eventId, revision: Number(revision), recipients: preview.total, sendAt: event.send_at, sendDeadlineAt: event.send_deadline_at, webhookStatus: 'PENDING' }
+    return { eventId, revision: Number(revision), recipients: preview.total, sendAt: event.send_at, sendDeadlineAt: event.send_deadline_at, deliveryMode: 'API_PULL', repeated: false }
   })
 }
 
 async function getCampaignRecipients(db, eventId, revision, branchId) {
   const event = await db('whatsapp_events').where({ id: eventId, type: 'CAMPAIGN', branch_id: branchId }).whereNull('deleted_at').first()
   if (!event) throw fail('Campanha não encontrada.', 404, 'CAMPAIGN_NOT_FOUND')
-  if (Number(event.revision) !== Number(revision) || event.status !== 'ACTIVE') throw fail('A revisão da campanha não está aprovada.', 409, 'CAMPAIGN_REVISION_NOT_APPROVED')
+  if (Number(event.revision) !== Number(revision) || event.status !== 'ACTIVE' || !event.active || !['API_READY', 'PENDING', 'FAILED', 'SENDING', 'DELIVERED'].includes(event.webhook_status)) throw fail('A revisão da campanha não está aprovada.', 409, 'CAMPAIGN_REVISION_NOT_APPROVED')
   const rows = await db('whatsapp_campaign_recipients').where({ event_id: eventId, event_revision: revision }).orderBy('patient_name').orderBy('id')
   return { campaign: { id: event.id, revision: Number(event.revision), name: event.name, message: event.message, sendAt: event.send_at, sendDeadlineAt: event.send_deadline_at }, items: rows.map(row => ({ patientToken: crypto.createHash('sha256').update(`${eventId}:${revision}:${row.patient_external_id}`).digest('hex'), patientName: row.patient_name, phone: row.phone })) }
 }
@@ -237,13 +297,14 @@ async function getAbsenceBatch(db, id, branchId) {
 async function listAbsenceCases(db, batchId, branchId) {
   await getAbsenceBatch(db, batchId, branchId)
   const rows = await db('whatsapp_absence_cases as c').join('whatsapp_absence_batches as b', 'b.id', 'c.batch_id').where({ 'c.batch_id': batchId, 'b.branch_id': branchId }).select('c.*').orderBy('c.patient_name').orderBy('c.id')
-  return rows.map(row => ({ caseToken: row.case_token, patientName: row.patient_name, phone: row.phone, choice: row.choice, respondedAt: row.responded_at, ...parseJson(row.absence_snapshot) }))
+  return rows.map(row => ({ caseToken: row.case_token, patientId: row.patient_external_id, patientName: row.patient_name, phone: row.phone, choice: row.choice, respondedAt: row.responded_at, ...parseJson(row.absence_snapshot) }))
 }
 
 async function recordAbsenceResponse(db, caseToken, input = {}, branchId) {
   const choice = normalizeAbsenceChoice(input.choice)
   const responseText = text(input.text, 2000)
   const externalEventId = text(input.externalEventId, 160)
+  if (!externalEventId) throw fail('Informe externalEventId para registrar a resposta.', 422, 'EXTERNAL_EVENT_REQUIRED')
   return db.transaction(async trx => {
     const row = await trx('whatsapp_absence_cases as c').join('whatsapp_absence_batches as b', 'b.id', 'c.batch_id').where({ 'c.case_token': caseToken, 'b.branch_id': branchId }).select('c.*').forUpdate().first()
     if (!row) throw fail('Contato de faltas não encontrado.', 404, 'ABSENCE_CASE_NOT_FOUND')
@@ -336,7 +397,7 @@ async function resumptionAvailability(db, connector, caseToken, input = {}, bran
   options.sort((a, b) => a.date.localeCompare(b.date) || (preferredTime ? Math.abs(minute(a.time) - minute(preferredTime)) - Math.abs(minute(b.time) - minute(preferredTime)) : a.time.localeCompare(b.time)) || a.professional.name.localeCompare(b.professional.name, 'pt-BR'))
   const exactMatches = preferredTime ? options.filter(item => item.time === preferredTime).slice(0, Math.max(6, context.missingCount * 3)) : []
   const suggestions = options.filter(item => !preferredTime || item.time !== preferredTime).slice(0, Math.max(12, context.missingCount * 5))
-  return { requested: { weekdays: selected, preferredTime, horizonDays }, missingCount: context.missingCount, exactMatches, suggestions, availabilityCheckedAt: new Date().toISOString(), bookingEnabled: false }
+  return { requested: { weekdays: selected, preferredTime, horizonDays }, missingCount: context.missingCount, exactMatches, suggestions, availabilityCheckedAt: new Date().toISOString(), bookingEnabled: true }
 }
 
 async function completionCandidates(db, branchId, date) {
@@ -350,10 +411,14 @@ async function completionCandidates(db, branchId, date) {
     .select('a.external_id', 'a.patient_external_id', 'a.patient_name', 'a.service_date', 'a.start_at', 'a.schedule_name', 'a.bundle_current', 'a.bundle_total', 'p.phone')
 }
 
-async function createCompletionBatch(db, branchId, input = {}) {
-  const date = dateOnly(input.date) || localToday()
-  if (date > localToday()) throw fail('A data da pesquisa não pode estar no futuro.')
-  const candidates = await completionCandidates(db, branchId, date)
+async function createCompletionBatch(db, branchId, input = {},now=new Date(),connector=null) {
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>k!=='date'))throw fail('Envie somente date opcional.',422,'COMPLETION_INPUT_INVALID')
+  const today=localToday(now),yesterday=new Date(Date.parse(today+'T12:00:00Z')-86400000).toISOString().slice(0,10)
+  const date = input.date==null ? yesterday : dateOnly(input.date)
+  if (!date||new Date(date+'T12:00:00Z').toISOString().slice(0,10)!==date||date>today) throw fail('Informe uma data válida, de hoje ou anterior.',422,'COMPLETION_DATE_INVALID')
+  await require('./billingAgendaCollection').enqueueRange(db,branchId,date,date,now)
+  let candidates = await completionCandidates(db, branchId, date)
+  if(candidates.length){const checked=[];for(const row of candidates)if(await require('./whatsappCompletionEligibility').eligible(connector,row.patient_external_id,row.external_id))checked.push(row);candidates=checked}
   return db.transaction(async trx => {
     let batch = await trx('whatsapp_completion_batches').where({ branch_id: branchId, report_date: date }).forUpdate().first()
     if (!batch) {
@@ -376,20 +441,28 @@ async function getCompletionBatch(db, id, branchId) {
   return { ...row, report_date: asDate(row.report_date), eligible_total: Number(row.eligible_total), contactable_total: Number(row.contactable_total), excluded_no_phone: Number(row.excluded_no_phone) }
 }
 
-async function listCompletionCases(db, batchId, branchId) {
+async function listCompletionCases(db, batchId, branchId,connector=null) {
   await getCompletionBatch(db, batchId, branchId)
   const rows = await db('whatsapp_completion_cases as c').join('whatsapp_completion_batches as b', 'b.id', 'c.batch_id').where({ 'c.batch_id': batchId, 'b.branch_id': branchId }).select('c.*').orderBy('c.patient_name').orderBy('c.id')
-  return rows.map(row => ({ caseToken: row.case_token, patientName: row.patient_name, phone: row.phone, responseStatus: row.response_status, respondedAt: row.responded_at, ...parseJson(row.completion_snapshot) }))
+  const checked=[]
+  for(const row of rows)if(row.response_status==='COMPLETED'||await require('./whatsappCompletionEligibility').eligible(connector,row.patient_external_id,row.appointment_external_id))checked.push(row)
+  return checked.map(row => ({ caseToken: row.case_token, patientName: row.patient_name, phone: row.phone, responseStatus: row.response_status, respondedAt: row.responded_at, ...parseJson(row.completion_snapshot),eligibilityCheckedAt:new Date().toISOString() }))
 }
 
 async function recordSurveyResponse(db, caseToken, input = {}, branchId) {
-  const survey = normalizeSurvey(input)
   const externalEventId = text(input.externalEventId, 160)
+  if (!externalEventId) throw fail('Informe externalEventId para registrar a pesquisa.', 422, 'EXTERNAL_EVENT_REQUIRED')
   return db.transaction(async trx => {
     const row = await trx('whatsapp_completion_cases as c').join('whatsapp_completion_batches as b', 'b.id', 'c.batch_id').where({ 'c.case_token': caseToken, 'b.branch_id': branchId }).select('c.*').forUpdate().first()
     if (!row) throw fail('Pesquisa não encontrada.', 404, 'COMPLETION_CASE_NOT_FOUND')
-    if (row.response_external_event_id && externalEventId === row.response_external_event_id) return { caseToken, status: row.response_status, repeated: true }
+    if (row.response_external_event_id && externalEventId === row.response_external_event_id) {
+      const savedSurvey = parseJson(row.survey_response) || {}
+      const survey=normalizeSurvey(input,{allowLegacyRecommendation:typeof savedSurvey.wouldRecommend==='boolean'})
+      if (Object.keys(survey).some(key => savedSurvey[key] !== survey[key])) throw fail('O evento da pesquisa já foi usado com outras respostas.', 409, 'EXTERNAL_EVENT_CONFLICT')
+      return { caseToken, status: row.response_status, repeated: true }
+    }
     if (row.response_status === 'COMPLETED') throw fail('Esta pesquisa já foi respondida.', 409, 'SURVEY_ALREADY_COMPLETED')
+    const survey=normalizeSurvey(input)
     await trx('whatsapp_completion_cases').where({ id: row.id, batch_id: row.batch_id }).update({ response_status: 'COMPLETED', response_external_event_id: externalEventId, survey_response: JSON.stringify(survey), responded_at: trx.fn.now(), updated_at: trx.fn.now() })
     await audit(trx, 'COMPLETION_SURVEY_RECORDED', 'completion_case', row.id, { externalEventId, metadata: { ratings: { structure: survey.structureRating, service: survey.serviceRating, professionals: survey.professionalsRating, overall: survey.overallRating }, wouldRecommend: survey.wouldRecommend } })
     return { caseToken, status: 'COMPLETED', repeated: false }
@@ -401,5 +474,6 @@ module.exports = {
   audit, createAbsenceBatch, getAbsenceBatch, listAbsenceCases, recordAbsenceResponse,
   createCompletionBatch, getCompletionBatch, listCompletionCases, recordSurveyResponse,
   listAppointmentsByStatus, campaignPreview, approveCampaign, getCampaignRecipients,
+  serviceMappingOptions, saveServiceMappings,
   getResumptionCase, getResumptionContext, validateResumptionSource, resumptionAvailability,
 }

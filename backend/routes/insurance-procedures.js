@@ -115,6 +115,15 @@ router.put(
     ),
   ),
 );
+router.delete(
+  "/insurance-providers/:id/procedures/:procedureId",
+  modulePermission("insurance_providers"),
+  modulePermission("procedures", "delete"),
+  wrap(async (req, res) => {
+    await service.remove(knex, id(req.params.id), id(req.params.procedureId));
+    res.status(204).end();
+  }),
+);
 router.post(
   "/insurance-providers/:id/procedures/link",
   modulePermission("insurance_providers"),

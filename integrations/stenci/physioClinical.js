@@ -16,6 +16,20 @@ async function appointment(client, appointmentId) {
   return value;
 }
 
+async function startAppointment(client, appointmentId) {
+  if (!validId(appointmentId)) invalid('Agendamento Stenci inválido.');
+  return client.request(`/v1/appointments/${appointmentId}`, {
+    base: 'apiX', method: 'PUT', query: { toCalendar: true }, body: { status: 'in_attendance' },
+  });
+}
+
+async function markAppointmentMissed(client, appointmentId) {
+  if (!validId(appointmentId)) invalid('Agendamento Stenci inválido.');
+  return client.request(`/v1/appointments/${appointmentId}`, {
+    base: 'apiX', method: 'PUT', query: { toCalendar: true }, body: { status: 'missed', arrivedAt: null },
+  });
+}
+
 async function defaultTemplate(client) {
   const data = await client.request('/v1/templates', { base: 'apiX', query: { limit: 0, active: true, type: 'anamnesis' } });
   const template = data?.items?.find(item => item?.active === true && item?.default === true && item?.type === 'default' && Array.isArray(item.inputs) && item.inputs.length === 1 && item.inputs[0]?.type === 'editor' && item.inputs[0]?.name === 'content');
@@ -39,4 +53,4 @@ async function readRecord(client, recordId) {
   return assertRecord(await client.request(`/v1/medical-records/${recordId}`, { base: 'apiX' }));
 }
 
-module.exports = { appointment, defaultTemplate, createRecord, updateRecord, readRecord, assertRecord };
+module.exports = { appointment, startAppointment, markAppointmentMissed, defaultTemplate, createRecord, updateRecord, readRecord, assertRecord };

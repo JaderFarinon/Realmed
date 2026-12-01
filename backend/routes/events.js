@@ -5,6 +5,18 @@ function createEventsRouter(db){
   const router=express.Router();
   router.use(auth,modulePermission('events','view'));
   router.use((_req,res,next)=>{res.set('Cache-Control','no-store');next()});
+  router.get('/', async (_req, res, next) => {
+    try {
+      const items = await db('events')
+        .select('slug', 'name', db.raw("DATE_FORMAT(event_date, '%Y-%m-%d') as event_date"))
+        .orderBy('event_date', 'desc')
+        .orderBy('name')
+        .orderBy('slug');
+      res.json({ items });
+    } catch (error) {
+      next(error);
+    }
+  });
   router.get('/:slug/confirmations',async(req,res,next)=>{
     const page=Number(req.query.page ?? 1),size=Number(req.query.pageSize ?? 10);
     const search=req.query.search ?? '',companions=req.query.companions ?? '',sort=req.query.sort ?? 'recent';

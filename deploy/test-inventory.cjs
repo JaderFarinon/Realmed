@@ -159,6 +159,34 @@ async function main() {
       token,
       201,
     );
+    const supplierUser = await call(
+      'POST',
+      '/usuarios',
+      {
+        nome: 'Portal supplier verification',
+        login: 'verify-supplier',
+        email: 'verify-supplier@example.invalid',
+        authProvider: 'LOCAL',
+        accountType: 'SUPPLIER',
+        supplierId: supplier.id,
+        senha: 'supplier-test-password',
+        confirmarSenha: 'supplier-test-password',
+        role: 'user',
+        status: 'active',
+      },
+      token,
+      201,
+    );
+    assert.equal(supplierUser.accountType, 'SUPPLIER');
+    assert.equal(supplierUser.supplierId, supplier.id);
+    const supplierToken = jwt.sign({ id: supplierUser.id, role: 'user', accountType: 'SUPPLIER', supplierId: supplier.id }, secret);
+    await call('GET', '/inventory/purchase-orders', undefined, supplierToken, 403);
+    await call('GET', '/permissoes/' + supplierUser.id, undefined, token, 422);
+    const supplierLoginResponse = await fetch(base + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'verify-supplier', password: 'supplier-test-password' }) });
+    assert.equal(supplierLoginResponse.status, 200);
+    const supplierLogin = await supplierLoginResponse.json();
+    assert.equal(supplierLogin.user.accountType, 'SUPPLIER');
+    assert.equal(supplierLogin.user.supplierId, supplier.id);
     const invoice = await call(
       "POST",
       "/inventory/invoices",
@@ -348,7 +376,7 @@ async function main() {
     assert.equal(Number(dashboard.monthlyPurchases[0].total), 30);
     assert.equal(
       Number((await db("permission_audit").count("* as total").first()).total),
-      1,
+      2,
     );
     // New consumption/purchase split: only this disposable DB is touched.
     await db("users").where({ id: userId }).update({ role: "user" });
@@ -542,6 +570,21 @@ async function main() {
     assert.ok(
       !order.items.some((i) => [above.id, inactive.id].includes(i.product_id)),
     );
+    const orderPdfResponse = await fetch(
+      base + "/inventory/purchase-orders/" + auto.id + "/pdf",
+      { headers: { Authorization: "Bearer " + token } },
+    );
+    assert.equal(orderPdfResponse.status, 200);
+    assert.match(orderPdfResponse.headers.get("content-type") || "", /^application\/pdf/);
+    assert.match(
+      orderPdfResponse.headers.get("content-disposition") || "",
+      new RegExp(`pedido-de-compra-${auto.id}\\.pdf`),
+    );
+    const orderPdf = Buffer.from(await orderPdfResponse.arrayBuffer());
+    assert.equal(orderPdf.subarray(0, 4).toString(), "%PDF");
+    assert.ok(
+      (await require(path.join(root, "backend/node_modules/pdf-lib")).PDFDocument.load(orderPdf)).getPageCount() >= 1,
+    );
     assert.equal(await balanceOf(product.id), beforePurchase);
     await call("PUT", "/inventory/purchase-orders/" + auto.id, {
       revision: 0,
@@ -602,6 +645,30 @@ async function main() {
     assert.equal((await db("inventory_consumptions")).length, 2);
     const manual = await call('POST','/inventory/purchase-orders',{request_key:crypto.randomUUID(),sector_id:sector,items:[{product_id:above.id,quantity:2}]},token,201);
     assert.equal(manual.source,'MANUAL');assert.equal(await balanceOf(above.id),8);
+    const collaborationOrder = await call('POST','/inventory/purchase-orders',{request_key:crypto.randomUUID(),sector_id:sector,supplier_id:supplier.id,items:[{product_id:product.id,quantity:2},{product_id:above.id,quantity:1}]},token,201);
+    assert.equal((await call('GET','/supplier/purchase-orders',undefined,supplierToken)).length,0,'supplier never sees drafts');
+    let collaboration = await call('POST',`/inventory/purchase-orders/${collaborationOrder.id}/send`,{revision:0});
+    assert.equal(collaboration.status,'SENT');
+    assert.equal((await call('GET','/supplier/purchase-orders',undefined,supplierToken)).length,1);
+    collaboration = await call('PUT',`/supplier/purchase-orders/${collaborationOrder.id}/response`,{
+      revision:1,delivery_estimate:'2026-12-15',supplier_notes:'Resposta de teste',items:[
+        {id:collaboration.items.find(i=>i.product_id===product.id).id,availability:'AVAILABLE'},
+        {id:collaboration.items.find(i=>i.product_id===above.id).id,availability:'SUBSTITUTION_PROPOSED',suggested_product_name:'Produto alternativo',suggested_quantity:1,supplier_notes:'Alternativa equivalente'},
+      ],
+    },supplierToken);
+    assert.equal(collaboration.status,'BUYER_REVIEW');
+    const replacement = collaboration.items.find(i=>i.product_id===above.id);
+    assert.equal(replacement.suggested_product_name,'Produto alternativo');
+    collaboration = await call('POST',`/inventory/purchase-orders/${collaborationOrder.id}/decision`,{revision:2,action:'APPROVE',items:[{id:replacement.id,decision:'ACCEPTED'}]});
+    assert.equal(collaboration.status,'APPROVED');
+    collaboration = await call('PUT',`/supplier/purchase-orders/${collaborationOrder.id}/shipping`,{revision:3,status:'PREPARING',delivery_estimate:'2026-12-15',supplier_notes:'Separação iniciada'},supplierToken);
+    collaboration = await call('PUT',`/supplier/purchase-orders/${collaborationOrder.id}/shipping`,{revision:4,status:'SHIPPED',delivery_estimate:'2026-12-15',tracking_code:'TRACK-VERIFY',supplier_notes:'Enviado'},supplierToken);
+    collaboration = await call('PUT',`/supplier/purchase-orders/${collaborationOrder.id}/shipping`,{revision:5,status:'DELIVERED',delivery_estimate:'2026-12-15',tracking_code:'TRACK-VERIFY',supplier_notes:'Entregue'},supplierToken);
+    assert.equal(collaboration.status,'DELIVERED');
+    collaboration = await call('POST',`/inventory/purchase-orders/${collaborationOrder.id}/close`,{revision:6});
+    assert.equal(collaboration.status,'CLOSED');
+    assert.ok(collaboration.history.length>=7);
+    assert.equal(await balanceOf(product.id),beforePurchase,'supplier workflow never moves stock');
     await call('POST','/inventory/purchase-orders',{request_key:crypto.randomUUID(),sector_id:sector,items:[{product_id:product.id,quantity:1},{product_id:product.id,quantity:2}]},token,422);
     const immutable=await fetch(base+'/inventory/consumptions/'+repeated[0].id,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'});
     assert.equal(immutable.status,404);
@@ -636,13 +703,17 @@ async function main() {
     await call('GET','/inventory/dashboard',undefined,userToken);
     console.log('PASS stock-only account: permissions persisted, active sector enforced, view/create/edit allowed, delete/inactivate denied, unrelated treatment denied, auth/me consistent and revocation immediate.');
     console.log(
-      "PASS consumption/purchases: permissions, actor/sector isolation, atomic rollback, retries/concurrent withdrawals, minimum/equal/zero/inactive products, editable draft, revision conflicts, dashboard and unchanged stock on purchases.",
+      "PASS consumption/purchases: permissions, actor/sector isolation, automatic minimum/equal/zero/inactive products, editable draft, purchase-order PDF, revision conflicts, dashboard and unchanged stock on purchases.",
     );
+    console.log('PASS supplier portal: linked local account, draft isolation, supplier-only scope, response/substitution, buyer approval, shipping, delivery, closure and audit history.');
     console.log(
       "Inventory integration verified: receipts, edits, insufficient stock, partial and concurrent fulfillment, invoice closure, requester scope, permissions and sector isolation.",
     );
   } finally {
-    if (server) await new Promise((resolve) => server.close(resolve));
+    if (server) {
+      server.close();
+      server.closeAllConnections?.();
+    }
     if (pool) await pool.end();
     const routeModule =
       require.cache[
@@ -655,6 +726,10 @@ async function main() {
       ];
     if (permissionsModule?.exports.knex)
       await permissionsModule.exports.knex.destroy();
+    const usersModule = require.cache[
+      require.resolve(path.join(root, 'backend/routes/usuarios'))
+    ];
+    if (usersModule?.exports.knex) await usersModule.exports.knex.destroy();
     if (db) await db.destroy();
     if (created && /^realmed_verify_\d+_[a-f0-9]{6}$/.test(name))
       await admin.query("DROP DATABASE ??", [name]);

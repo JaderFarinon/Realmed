@@ -17,8 +17,9 @@ function historyItem(row) {
   return {id:row.id,created_at:row.created_at,user_name:row.user_name,
     action:row.action,professional_name:data.professionalName || data.candidate?.professional_name || row.professional_name || '—',
     schedule_name:data.scheduleName || data.candidate?.schedule_name || '—',
+    next_start_date:data.nextStartDate || null,
     sessions:data.sessions || data.candidate?.sessions || [],
     stenci_scheduled_confirmed:data.stenciScheduledConfirmed===true,
-    label:row.action==='PHYSIOTHERAPY_ROTATION_CONFIRMED'?'Confirmado':data.candidate?'Sorteio consultado':'Consulta sem vagas'};
+    label:row.action==='PHYSIOTHERAPY_ROTATION_CONFIRMED'?'Confirmado':data.candidate?'Sorteio consultado':data.nextStartDate?'Próxima data sugerida':'Consulta sem vagas'};
 }
 module.exports={assertScheduled,previewFromHistory,historyItem};

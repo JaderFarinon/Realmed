@@ -10,6 +10,8 @@ const {
 } = require("../services/authenticatedStenciService");
 const { knex, history, id } = require("./guide-center");
 const { normalize, rank } = require("../services/physiotherapyRotation");
+const { loadClosures } = require('../services/physiotherapyRotationClosures');
+const { getStenciConfig } = require('../../integrations/stenci/config');
 const {
   syncProfessional,
 } = require("../../integrations/stenci/StenciTreatmentSyncService");
@@ -17,10 +19,14 @@ const stages = require("../services/treatmentStages");
 const confirmation = require('../services/physiotherapyRotationConfirmation');
 function createRouter({
   db = knex,
+  branchId = getStenciConfig().branchId,
   onError = () => {},
   serviceFactory = (req) => getAuthenticatedStenciService(req).service,
 } = {}) {
   const router = express.Router();
+  const closures = (connection, agendas, startDate, lock = false) =>
+    loadClosures(connection, branchId?.trim(), agendas, startDate, lock);
+  const closureChanged = () => Object.assign(new Error('Os fechamentos da clínica mudaram. Consulte o sorteio novamente.'), { status: 409 });
   router.use(auth);
   const run = (handler) => async (req, res) => {
     try {
@@ -146,7 +152,7 @@ function createRouter({
     run(async (req, res) => {
       const processId = id(req.params.id);
       await editable(db, processId);
-      const request = normalize(req.body),
+      const criteria = normalize(req.body),
         agendas = await configs();
       if (!agendas.length)
         throw Object.assign(
@@ -155,30 +161,43 @@ function createRouter({
           ),
           { status: 422 },
         );
+      const closedPeriods = await closures(db, agendas, criteria.startDate);
+      const request = closedPeriods.length ? normalize(criteria, closedPeriods) : criteria;
       const service = serviceFactory(req);
       const result = await service.rotationRead({
         kind: "availability",
         request,
         scheduleIds: agendas.map((a) => a.schedule_id),
+        closedPeriods,
+        findNextStart: true,
       });
       const assignments = await db("physiotherapy_rotation_assignments")
         .whereNot("guide_process_id", processId)
         .select("professional_id", "sequence");
       const candidates = rank(request, agendas, result.snapshots, assignments);
-      const token = crypto.randomUUID();
+      const token = candidates.length ? crypto.randomUUID() : null;
+      const nextStartDate = candidates.length ? null : result.nextStartDate || null;
+      const lastSession = request.sessions.at(-1).date;
+      const skippedPeriods = closedPeriods.filter(period => period.startDate <= lastSession);
       await db.transaction(async trx=>{
         await editable(trx,processId,true);
+        if (JSON.stringify(await closures(trx, agendas, request.startDate, true)) !== JSON.stringify(closedPeriods)) throw closureChanged();
         await history(trx,processId,req.user.id,'PHYSIOTHERAPY_ROTATION_SUGGESTED',null,null,
           candidates[0]?.professional_name || 'Nenhum fisioterapeuta disponível',
-          {previewToken:candidates.length?token:null,request,agendas,candidate:candidates[0] || null,fetchedAt:result.fetchedAt});
+          {previewToken:token,request,agendas,candidate:candidates[0] || null,fetchedAt:result.fetchedAt,nextStartDate,checkedThrough:result.checkedThrough || null,skippedPeriods});
       });
       res.json({
-        token: candidates.length ? token : null,
+        token,
         candidates,
+        nextStartDate,
+        skippedPeriods,
+        checkedThrough: result.checkedThrough || null,
         fetchedAt: result.fetchedAt,
         message: candidates.length
           ? "Indicação calculada para todas as sessões. Confirme para registrar no rodízio."
-          : "Nenhum fisioterapeuta tem vagas em todas as sessões nos dias solicitados, dentro de 25 minutos do horário desejado.",
+          : nextStartDate
+            ? "Foi encontrada outra data de início com vagas para todas as sessões."
+            : "Nenhum fisioterapeuta tem vagas para a série no período consultado.",
       });
     }),
   );
@@ -252,6 +271,8 @@ function createRouter({
         // After manual booking the chosen slots need not remain available.
         // Confirm the audited suggestion, never rerank or silently choose another person.
         const best = preview.candidate;
+        const expectedSessions = normalize(preview.request, await closures(trx, lockedConfig, preview.request.startDate, true));
+        if (expectedSessions.sessions.some((session, index) => session.date !== best.sessions[index]?.date)) throw closureChanged();
         const sequence = Number(state.sequence) + 1;
         const value = {
           guide_process_id: processId,

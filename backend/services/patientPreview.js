@@ -41,7 +41,7 @@ async function readPatientPreview(db, input, { now = Date.now(), branchId = proc
       .leftJoin('professionals as physio', 'physio.id', 'g.physiotherapist_id')
       .where('g.id', processId).whereNull('g.deleted_at')
       .modify(query => { if (patientId !== undefined) query.where('g.patient_id', patientId); })
-      .first('g.id', 'g.patient_id', 'g.treatment_root_id', 'g.guide_number', 'g.continuation_of_id', 'g.assessment_date', 'g.requested_sessions', 'g.authorized_sessions', 'g.performed_sessions', 'g.treatment_status', 'p.full_name', 'p.external_source', 'p.external_id', 'insurer.name as insurance_name', 'physio.full_name as physiotherapist_name');
+      .first('g.id', 'g.patient_id', 'g.treatment_root_id', 'g.guide_number', 'g.continuation_of_id', 'g.legacy_continuation', 'g.assessment_date', 'g.requested_sessions', 'g.authorized_sessions', 'g.performed_sessions', 'g.treatment_status', 'p.full_name', 'p.external_source', 'p.external_id', 'insurer.name as insurance_name', 'physio.full_name as physiotherapist_name');
     if (!process) throw fail('Tratamento não encontrado.', 404);
     const evaluation = await trx('physiotherapy_evaluations').where({ guide_process_id: processId, status: 'COMPLETED' }).first();
     const linked = process.external_source === 'STENCI' && Boolean(process.external_id && branchId);
@@ -64,7 +64,7 @@ async function readPatientPreview(db, input, { now = Date.now(), branchId = proc
       preview: true, serverNow: new Date(now).toISOString(), patient: { name: process.full_name },
       treatment: {
         id: process.id, rootId: process.treatment_root_id || process.id, guideNumber: process.guide_number || 1,
-        continuation: Boolean(process.continuation_of_id), assessmentDate: dateOnly(process.assessment_date),
+        continuation: require('./guideContinuity').isContinuation(process), legacyContinuation: Boolean(process.legacy_continuation), assessmentDate: dateOnly(process.assessment_date),
         insurance: process.insurance_name || null, physiotherapist: process.physiotherapist_name || null,
         requested: process.requested_sessions, authorized: process.authorized_sessions, performed: process.performed_sessions ?? 0,
         status: process.treatment_status,

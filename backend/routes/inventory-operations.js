@@ -1,7 +1,9 @@
 const express = require("express"),
   { modulePermission } = require("../middleware/permission"),
   ops = require("../services/inventoryOperations"),
+  { generatePurchaseOrderPdf } = require("../services/purchaseOrderPdf"),
   { isAdmin, allSectors } = require("../services/inventoryWorkflow");
+const collaboration = require('../services/purchaseOrderCollaboration');
 module.exports = ({ db, wrap }) => {
   const router = express.Router();
   for (const [slug, table, module, purchase] of [
@@ -47,7 +49,10 @@ module.exports = ({ db, wrap }) => {
           .where("p.active", true)
           .select("p.*", db.raw("COALESCE(b.quantity,0) as balance"))
           .orderBy("p.name");
-        res.json({ sectors, sector_id: sectorId, products });
+        const suppliers = purchase
+          ? await db('inventory_suppliers').where({ active: 1 }).orderBy('name').select('id', 'name', 'cnpj')
+          : [];
+        res.json({ sectors, sector_id: sectorId, products, suppliers });
       }),
     );
     router.get(
@@ -59,6 +64,7 @@ module.exports = ({ db, wrap }) => {
           .join("inventory_sectors as s", "s.id", "h.sector_id")
           .join("users as u", "u.id", "h.created_by")
           .leftJoin("people as p", "p.id", "u.person_id")
+          .leftJoin('inventory_suppliers as supplier', 'supplier.id', 'h.supplier_id')
           .select(
             "h.id",
             "h.sector_id",
@@ -67,8 +73,9 @@ module.exports = ({ db, wrap }) => {
             "h.created_at",
             "s.name as sector_name",
             db.raw("COALESCE(p.full_name,u.username) as requester_name"),
+            'supplier.name as supplier_name',
           );
-        if (purchase) q.select("h.status", "h.source", "h.revision");
+        if (purchase) q.select("h.status", "h.source", "h.revision", 'h.delivery_estimate', 'h.tracking_code');
         res.json(await q.orderBy("h.id", "desc"));
       }),
     );
@@ -87,6 +94,15 @@ module.exports = ({ db, wrap }) => {
           .join("inventory_products as p", "p.id", "i.product_id")
           .where(purchase ? "i.purchase_order_id" : "i.consumption_id", row.id)
           .select("i.*", "p.name as product_name", "p.code");
+        if (purchase) {
+          const complete = await collaboration.detail(db, row.id);
+          row.supplier_name = complete.supplier_name;
+          row.delivery_estimate = complete.delivery_estimate;
+          row.tracking_code = complete.tracking_code;
+          row.supplier_notes = complete.supplier_notes;
+          row.buyer_notes = complete.buyer_notes;
+          row.history = complete.history;
+        }
         res.json(row);
       }),
     );
@@ -105,6 +121,38 @@ module.exports = ({ db, wrap }) => {
       res.status(201).json(await ops.purchase(db, req.user, req.body)),
     ),
   );
+  router.get(
+    "/purchase-orders/:id/pdf",
+    modulePermission("inventory_purchase_orders"),
+    wrap(async (req, res) => {
+      const order = await ops.access(db, req.user, req.params.id, true);
+      const header = await db("inventory_purchase_orders as h")
+        .join("inventory_sectors as s", "s.id", "h.sector_id")
+        .join("users as u", "u.id", "h.created_by")
+        .leftJoin("people as p", "p.id", "u.person_id")
+        .where("h.id", order.id)
+        .select(
+          "h.*",
+          "s.name as sector_name",
+          db.raw("COALESCE(p.full_name,u.username) as requester_name"),
+        )
+        .first();
+      const items = await db("inventory_purchase_order_items as i")
+        .join("inventory_products as p", "p.id", "i.product_id")
+        .where("i.purchase_order_id", order.id)
+        .select("i.*", "p.name as product_name", "p.code")
+        .orderBy("p.name")
+        .orderBy("i.id");
+      const pdf = await generatePurchaseOrderPdf({ order: header, items });
+      res.set("Cache-Control", "no-store");
+      res.set("Content-Type", "application/pdf");
+      res.set(
+        "Content-Disposition",
+        `inline; filename="pedido-de-compra-${order.id}.pdf"`,
+      );
+      res.send(pdf);
+    }),
+  );
   router.post(
     "/purchase-orders/automatic",
     modulePermission("inventory_purchase_orders", "create"),
@@ -118,6 +166,21 @@ module.exports = ({ db, wrap }) => {
     wrap(async (req, res) =>
       res.json(await ops.editPurchase(db, req.user, req.params.id, req.body)),
     ),
+  );
+  router.post(
+    '/purchase-orders/:id/send',
+    modulePermission('inventory_purchase_orders', 'edit'),
+    wrap(async (req, res) => res.json(await collaboration.send(db, req.user, req.params.id, req.body))),
+  );
+  router.post(
+    '/purchase-orders/:id/decision',
+    modulePermission('inventory_purchase_orders', 'edit'),
+    wrap(async (req, res) => res.json(await collaboration.decide(db, req.user, req.params.id, req.body))),
+  );
+  router.post(
+    '/purchase-orders/:id/close',
+    modulePermission('inventory_purchase_orders', 'edit'),
+    wrap(async (req, res) => res.json(await collaboration.close(db, req.user, req.params.id, req.body))),
   );
   return router;
 };

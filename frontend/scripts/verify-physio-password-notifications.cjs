@@ -8,8 +8,16 @@ const origin=process.env.REALMED_UI_TEST_URL||'http://127.0.0.1:5198';
  try{
   const admin=await browser.newPage({viewport:{width:1366,height:768}});admin.on('pageerror',e=>errors.push(e.message));await prepare(admin);
   const notices=[{id:2,title:'Fisioterapeuta entrou por senha',message:'Fisio de teste entrou com usuário e senha. Profissional: Fisio A.',created_at:'2026-11-11T14:00:00Z',read_at:null}];let polls=0;
+  let approvals=0;
+  const adjustment={id:10,professionalName:'Fisio A',scheduleName:'Agenda A',kind:'pontual',action:'bloquear',date:'2035-03-05',days:[],current:{start:'13:00',end:'15:00',nextDay:false},reason:'Teste sintético de bloqueio',status:'PENDING',approvalAvailable:true,automaticBlock:true};
   await admin.route('**/api/notifications**',r=>{
-   const url=new URL(r.request().url());if(r.request().method()==='POST'){notices.find(n=>n.id===Number(url.pathname.split('/').at(-2))).read_at=new Date().toISOString();return r.fulfill({status:204})}
+   const url=new URL(r.request().url());
+   if(url.pathname.endsWith('/schedule-requests/10'))return r.fulfill({json:adjustment});
+   if(url.pathname.endsWith('/schedule-requests/10/approve')){
+    assert.deepEqual(r.request().postDataJSON(),{confirmed:true});approvals++;
+    return r.fulfill({json:{...adjustment,status:'APPROVED',approvalAvailable:false,plan:{status:'AWAITING_PATIENTS',resolvedTotal:0,impactedTotal:2}}});
+   }
+   if(r.request().method()==='POST'){notices.find(n=>n.id===Number(url.pathname.split('/').at(-2))).read_at=new Date().toISOString();return r.fulfill({status:204})}
    polls++;const older=url.searchParams.has('before');return r.fulfill({json:{items:older?[{...notices[0],id:1,read_at:'2026-11-11',message:'Aviso anterior'}]:notices,unread:notices.filter(n=>!n.read_at).length,hasMore:!older}});
   });
   await admin.goto(origin+'/usuarios');const bell=admin.getByRole('button',{name:/^Notificações/});await bell.waitFor();
@@ -23,6 +31,14 @@ const origin=process.env.REALMED_UI_TEST_URL||'http://127.0.0.1:5198';
   await dialog.getByRole('button',{name:'Fechar',exact:true}).last().click();
   notices.unshift({...notices[0],id:3,message:'Outro fisioterapeuta entrou por senha.',read_at:null});const previous=polls;
   await admin.evaluate(()=>window.dispatchEvent(new Event('focus')));await admin.getByText(notices[0].message,{exact:true}).waitFor();assert.ok(polls>previous);
+  notices.unshift({...notices[0],id:4,title:'Solicitação de ajuste de agenda',message:'Fisio A solicitou um ajuste na agenda.',schedule_request_id:10});
+  await bell.click();await dialog.getByRole('button',{name:'Ver solicitação',exact:true}).click();
+  const requestDialog=admin.getByRole('dialog',{name:'Solicitação de ajuste de agenda',exact:true});
+  await requestDialog.getByText(adjustment.reason,{exact:true}).waitFor();assert.equal(approvals,0);
+  await requestDialog.getByRole('button',{name:'Autorizar ajuste',exact:true}).click();
+  await requestDialog.getByText(/0 de 2 casos resolvidos/).waitFor();assert.equal(approvals,1);
+  assert.equal(await requestDialog.getByRole('link',{name:'Abrir bloqueios de agenda'}).getAttribute('href'),'/atendimento-whatsapp?tab=blocks');
+  await requestDialog.getByRole('button',{name:'Fechar',exact:true}).last().click();
   await admin.setViewportSize({width:1366,height:900});
   // A local account can be linked and enrolled. Failed linking must not create a second account.
   let created=0,updated=0,links=0;const saved={id:70,nome:'Fisio local',login:'fisio-local',role:'user',status:'active',authProvider:'LOCAL',professionalId:null,faceEnrolled:false};
@@ -31,7 +47,7 @@ const origin=process.env.REALMED_UI_TEST_URL||'http://127.0.0.1:5198';
   await admin.route('**/api/usuarios/70',r=>{updated++;return r.fulfill({json:saved})});
   await admin.route('**/api/usuarios/70/physiotherapist',r=>{links++;return links===1?r.fulfill({status:409,json:{error:'Conflito de vínculo de teste.'}}):r.fulfill({json:{...saved,professionalId:7,professionalName:'Fisio A'}})});
   await admin.reload();await admin.getByRole('button',{name:'Novo usuário',exact:true}).click();let userDialog=admin.getByRole('dialog',{name:'Novo usuário',exact:true});
-  await userDialog.getByLabel(/Tipo de conta/).selectOption('LOCAL');await userDialog.getByLabel(/^Nome/).fill('Fisio local');await userDialog.getByLabel(/^Login/).fill('fisio-local');
+  await userDialog.getByLabel('Autenticação',{exact:true}).selectOption('LOCAL');await userDialog.getByLabel(/^Nome/).fill('Fisio local');await userDialog.getByLabel(/^Login/).fill('fisio-local');
   await userDialog.getByLabel(/^Senha/).fill('Synthetic-only-123');await userDialog.getByLabel(/Confirmar senha/).fill('Synthetic-only-123');
   await userDialog.getByLabel(/Profissional vinculado/).selectOption('7');await userDialog.getByRole('button',{name:'Salvar',exact:true}).click();
   await admin.getByText('Conflito de vínculo de teste.',{exact:true}).waitFor();userDialog=admin.getByRole('dialog',{name:'Editar usuário',exact:true});
@@ -57,6 +73,6 @@ const origin=process.env.REALMED_UI_TEST_URL||'http://127.0.0.1:5198';
   await physio.getByRole('button',{name:'Pacientes',exact:true}).click();await physio.getByPlaceholder('Nome ou CPF do paciente').fill('Paciente');await physio.getByRole('button',{name:'Buscar',exact:true}).click();await physio.getByText('Paciente vinculado',{exact:true}).waitFor();
   assert.equal(await physio.getByText('11999999999',{exact:true}).count(),0);assert.equal(await physio.getByText('paciente@example.test',{exact:true}).count(),0);assert.equal(await physio.getByText('Rua privada',{exact:true}).count(),0);
   await physio.getByRole('button',{name:'Sair',exact:true}).click();await physio.waitForURL('**/modo-fisio/entrar');assert.equal(await physio.evaluate(()=>localStorage.getItem('token')),null);
-  assert.deepEqual(errors,[]);console.log('PASS password/notifications UI: local account/link retry, own agenda and patients, shared-session recovery, admin bell, unread/read/pagination, polling, desktop/tablet/mobile, logout.');
+  assert.deepEqual(errors,[]);console.log('PASS password/notifications UI: admin bell and schedule request approval, local account/link retry, own agenda and patients, shared-session recovery, unread/read/pagination, polling, desktop/tablet/mobile, logout.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

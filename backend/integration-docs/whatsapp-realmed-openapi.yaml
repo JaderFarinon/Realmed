@@ -1,0 +1,4466 @@
+openapi: 3.1.0
+info:
+  title: Realmed — Integração WhatsApp Omnvye
+  version: 1.9.0
+  description: >-
+    API Realmed para sistemas de WhatsApp. Todas as chamadas partem do parceiro para a Realmed; não há integração de
+    saída nem webhook obrigatório. Login com conta do tipo API; cada método e endpoint exige concessão explícita pelo
+    administrador. Inclui avaliação, confirmação, lembrete, faltas e retomada, pesquisa, conversão, bloqueios, feriados
+    e campanhas por consulta. Escritas usam chave de idempotência e reconciliação; uma operação ambígua não deve ser
+    repetida com chave nova. Configurações clínicas e dados de endereço precisam ser conferidos pela equipe. O portal
+    público separado continua sem confirmação habilitada.
+servers:
+  - url: https://realmedapi.qyvia.com.br
+    description: Servidor Realmed; login com conta do tipo API e concessão explícita por endpoint
+tags:
+  - name: Infraestrutura
+  - name: Confirmações e lembretes
+  - name: Faltas e retomada
+  - name: Conclusão
+  - name: Campanhas
+  - name: Agenda Stenci
+  - name: Avaliações pelo WhatsApp
+components:
+  securitySchemes:
+    apiUserBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Token de 2 horas obtido em POST /api/auth/login com conta LOCAL do tipo API. Cada endpoint exige concessão
+        explícita; revogação/bloqueio valem na próxima chamada e troca de senha invalida tokens anteriores.
+    RealmedWebhookSignature:
+      type: apiKey
+      in: header
+      name: X-Realmed-Signature
+      description: HMAC-SHA256 conforme contrato do webhook; não é JWT nem a chave em texto puro.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 160
+    BookingContext:
+      name: X-Booking-Context
+      in: header
+      required: true
+      schema:
+        type: string
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+        changedFields:
+          type: array
+          items:
+            type: string
+          description: >-
+            Somente em BOOKING_PRICE_CHANGED: nomes dos campos materiais alterados, sem dados do paciente. Solicitar
+            nova proposta e novo aceite.
+    AppointmentLocator:
+      type: object
+      required:
+        - date
+        - scheduleId
+      properties:
+        date:
+          type: string
+          format: date
+        scheduleId:
+          type: string
+    AppointmentTarget:
+      type: object
+      required:
+        - targetScheduleId
+        - professionalId
+        - startDate
+        - endDate
+      properties:
+        targetScheduleId:
+          type: string
+        professionalId:
+          type: string
+        startDate:
+          type: string
+          example: 2026-11-25T09:00
+        endDate:
+          type: string
+          example: 2026-11-25T09:01
+    AppointmentItem:
+      type: object
+      required:
+        - appointmentId
+        - patientId
+        - date
+        - startAt
+        - scheduleId
+        - modality
+        - modalityConfigured
+      properties:
+        appointmentId:
+          type: string
+        patientId:
+          type: string
+        patientName:
+          type: string
+        phone:
+          type:
+            - string
+            - 'null'
+        date:
+          type: string
+          format: date
+        startAt:
+          type: string
+        scheduleId:
+          type: string
+        scheduleName:
+          type:
+            - string
+            - 'null'
+        modality:
+          type: string
+          enum:
+            - EVALUATION
+            - PHYSIOTHERAPY
+            - PILATES
+            - AESTHETICS
+            - OTHER
+        modalityConfigured:
+          type: boolean
+          description: true quando a agenda possui mapeamento explícito no Realmed
+        expenses:
+          type: array
+          items: {}
+        status:
+          type: string
+          enum:
+            - scheduled
+            - confirmed
+        collectedAt:
+          type:
+            - string
+            - 'null'
+        location:
+          anyOf:
+            - $ref: '#/components/schemas/Location'
+            - type: 'null'
+        locationConfigured:
+          type: boolean
+        locationAmbiguous:
+          type: boolean
+    Coverage:
+      type: object
+      required:
+        - complete
+        - completeDates
+        - missingDates
+      properties:
+        complete:
+          type: boolean
+        completeDates:
+          type: array
+          items:
+            type: string
+            format: date
+        missingDates:
+          type: array
+          items:
+            type: string
+            format: date
+    Operation:
+      type: object
+      properties:
+        operationKey:
+          type: string
+        operationId:
+          type: integer
+        kind:
+          type: string
+        status:
+          type: string
+          enum:
+            - PENDING
+            - SUCCEEDED
+            - FAILED
+            - AMBIGUOUS
+        result:
+          type:
+            - object
+            - 'null'
+        request:
+          type:
+            - object
+            - 'null'
+        errorCode:
+          type:
+            - string
+            - 'null'
+        repeated:
+          type: boolean
+    Location:
+      type: object
+      properties:
+        placeId:
+          type: string
+        name:
+          type:
+            - string
+            - 'null'
+        address:
+          type:
+            - string
+            - 'null'
+        revision:
+          type: integer
+    Settings:
+      type: object
+      properties:
+        conversionEnabled:
+          type: boolean
+        conversionWaitingDays:
+          type: integer
+          minimum: 1
+          maximum: 90
+        conversionLookbackDays:
+          type: integer
+          minimum: 1
+          maximum: 180
+        absenceMinimumMisses:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 3
+        absenceResponseWaitingHours:
+          type: integer
+          minimum: 1
+          maximum: 720
+          default: 48
+        revision:
+          type: integer
+        confirmationWithoutResponse:
+          const: PENDING_UNTIL_RESPONSE
+        timeZone:
+          type: string
+    AbsenceCase:
+      type: object
+      properties:
+        caseToken:
+          type: string
+        patientId:
+          type: string
+        patientName:
+          type: string
+        phone:
+          type: string
+        choice:
+          type: string
+        respondedAt:
+          type:
+            - string
+            - 'null'
+        dailyMisses:
+          type: integer
+        priorMisses:
+          type: integer
+        totalMisses:
+          type: integer
+        agendas:
+          type: array
+          items:
+            type: string
+        places:
+          type: array
+          items:
+            type: string
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              date:
+                type: string
+                format: date
+              status:
+                type: string
+              schedule_ids:
+                type: array
+                items:
+                  type: string
+    Batch:
+      type: object
+      properties:
+        id:
+          type: integer
+        branch_id:
+          type: string
+        report_date:
+          type: string
+          format: date
+        history_start:
+          type: string
+          format: date
+        rule:
+          type: string
+        minimum_misses:
+          type: integer
+        status:
+          type: string
+        eligible_total:
+          type: integer
+        contactable_total:
+          type: integer
+        excluded_no_phone:
+          type: integer
+        coverage:
+          type: object
+        settings_revision:
+          type:
+            - integer
+            - 'null'
+          description: Revisão dos parâmetros na criação do lote; null nos legados.
+    CompletionCase:
+      type: object
+      properties:
+        caseToken:
+          type: string
+        patientName:
+          type: string
+        phone:
+          type: string
+        responseStatus:
+          type: string
+        respondedAt:
+          type:
+            - string
+            - 'null'
+        date:
+          type: string
+          format: date
+        startAt:
+          type: string
+        schedule:
+          type:
+            - string
+            - 'null'
+        current:
+          type: integer
+        total:
+          type: integer
+    Slot:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        scheduleId:
+          type: string
+        scheduleName:
+          type: string
+        professional:
+          type: object
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+        startDate:
+          type: string
+        endDate:
+          type: string
+        time:
+          type: string
+        weekday:
+          type: string
+    EvaluationBookingOperation:
+      type: object
+      required:
+        - operationKey
+        - operationId
+        - kind
+        - status
+        - result
+        - repeated
+      properties:
+        operationKey:
+          type: string
+        operationId:
+          type: integer
+        kind:
+          const: EVALUATION_BOOKING
+        status:
+          const: SUCCEEDED
+        result:
+          type: object
+          required:
+            - appointmentId
+            - patientId
+            - scheduleId
+            - startDate
+            - endDate
+            - status
+            - reconciled
+          properties:
+            appointmentId:
+              type: string
+            patientId:
+              type: string
+            scheduleId:
+              type: string
+            professionalId:
+              type: string
+            startDate:
+              type: string
+            endDate:
+              type: string
+            status:
+              const: scheduled
+            reconciled:
+              const: true
+        repeated:
+          type: boolean
+        errorCode:
+          type: 'null'
+        request:
+          type: object
+          description: Referências opacas da proposta/contexto, data e horário; sem CPF ou nome.
+    SeriesReplacementResult:
+      type: object
+      required:
+        - appointmentId
+        - sourceAppointmentId
+        - sourceStatus
+        - bundleId
+        - bundle
+        - previousTotal
+        - total
+        - reconciled
+      properties:
+        appointmentId:
+          type: string
+        patientId:
+          type: string
+        scheduleId:
+          type: string
+        professionalId:
+          type: string
+        startDate:
+          type: string
+        endDate:
+          type: string
+        status:
+          const: scheduled
+        sourceAppointmentId:
+          type: string
+        sourceStatus:
+          type: string
+          enum:
+            - missed
+            - patient_canceled
+            - rescheduled
+        bundleId:
+          type: string
+        bundle:
+          type: object
+          required:
+            - current
+            - total
+          properties:
+            current:
+              type: integer
+            total:
+              type: integer
+        previousTotal:
+          type: integer
+        total:
+          type: integer
+        reconciled:
+          const: true
+    SeriesReplacementOperation:
+      type: object
+      properties:
+        operationKey:
+          type: string
+        operationId:
+          type: integer
+        kind:
+          const: SERIES_REPLACEMENT
+        status:
+          const: SUCCEEDED
+        result:
+          $ref: '#/components/schemas/SeriesReplacementResult'
+        request:
+          type:
+            - object
+            - 'null'
+        errorCode:
+          type:
+            - string
+            - 'null'
+        repeated:
+          type: boolean
+    HolidayTreatment:
+      type: object
+      required:
+        - seriesId
+        - placeId
+        - startDate
+        - endDate
+      properties:
+        seriesId:
+          type: string
+        placeId:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+    HolidayNotice:
+      type: object
+      properties:
+        notificationKey:
+          type: string
+          description: Chave estável por paciente, fechamento, revisão, unidade e dia do aviso. Deduplique antes do envio.
+        holidayId:
+          type: integer
+        holidayRevision:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - HOLIDAY
+            - RECESS
+            - COLLECTIVE_VACATION
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        notificationDate:
+          type: string
+          format: date
+        advanceDays:
+          type: integer
+        unit:
+          $ref: '#/components/schemas/Location'
+        message:
+          type:
+            - string
+            - 'null'
+        treatments:
+          type: array
+          items:
+            $ref: '#/components/schemas/HolidayTreatment'
+    HolidayRecipient:
+      type: object
+      required:
+        - patientId
+        - patientName
+        - phone
+        - contactable
+        - notifications
+      properties:
+        patientId:
+          type: string
+        patientName:
+          type:
+            - string
+            - 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+        contactable:
+          type: boolean
+        notifications:
+          type: array
+          items:
+            $ref: '#/components/schemas/HolidayNotice'
+    HolidayAudience:
+      type: object
+      required:
+        - date
+        - status
+        - coverage
+        - items
+      properties:
+        date:
+          type: string
+          format: date
+        placeId:
+          type:
+            - string
+            - 'null'
+        timeZone:
+          type: string
+        serverTime:
+          type: string
+        status:
+          type: string
+          enum:
+            - READY
+            - PREPARING
+            - REVIEW_REQUIRED
+        coverage:
+          type: object
+          properties:
+            complete:
+              type: boolean
+            patientsChecked:
+              type: integer
+            reviewRequired:
+              type: integer
+            preparing:
+              type: integer
+            failed:
+              type: integer
+            preparedAt:
+              type:
+                - string
+                - 'null'
+        holidays:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              revision:
+                type: integer
+              name:
+                type: string
+              type:
+                type: string
+              startDate:
+                type: string
+                format: date
+              endDate:
+                type: string
+                format: date
+              advanceDays:
+                type: integer
+              notificationDate:
+                type: string
+                format: date
+              placeIds:
+                type: array
+                items:
+                  type: string
+              message:
+                type:
+                  - string
+                  - 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HolidayRecipient'
+        total:
+          type: integer
+        retryAfterSeconds:
+          type: integer
+        reviewRequired:
+          type: array
+          items:
+            type: object
+            properties:
+              patientId:
+                type: string
+              holidayId:
+                type: integer
+              reason:
+                type: string
+    PatientHistoryItem:
+      type: object
+      required:
+        - appointmentId
+        - patientId
+        - scheduleId
+        - startDate
+        - status
+      properties:
+        appointmentId:
+          type: string
+        patientId:
+          type: string
+        scheduleId:
+          type: string
+        scheduleName:
+          type:
+            - string
+            - 'null'
+        professionalId:
+          type:
+            - string
+            - 'null'
+        professionalName:
+          type:
+            - string
+            - 'null'
+        startDate:
+          type: string
+        endDate:
+          type:
+            - string
+            - 'null'
+        status:
+          type: string
+        slot:
+          type: boolean
+        planId:
+          type:
+            - string
+            - 'null'
+    ReplacementContext:
+      type: object
+      required:
+        - patientId
+        - bundleId
+        - total
+        - tail
+        - pattern
+        - blockers
+        - appointments
+      properties:
+        patientId:
+          type: string
+        bundleId:
+          type: string
+        total:
+          type: integer
+        scheduleId:
+          type: string
+        professionalId:
+          type: string
+        sourceAppointmentId:
+          type: string
+        sourceStatus:
+          type: string
+        tail:
+          type: object
+          properties:
+            appointmentId:
+              type: string
+            startDate:
+              type: string
+            endDate:
+              type: string
+        pattern:
+          type: array
+          items:
+            type: object
+            properties:
+              weekday:
+                type: string
+              time:
+                type: string
+              occurrences:
+                type: integer
+        patternConfirmed:
+          type: boolean
+        reviewRequired:
+          type: boolean
+        blockers:
+          type: array
+          items:
+            type: string
+        appointments:
+          type: array
+          items:
+            type: object
+            properties:
+              appointmentId:
+                type: string
+              scheduleId:
+                type: string
+              startDate:
+                type: string
+              endDate:
+                type: string
+              status:
+                type: string
+              professionalId:
+                type: string
+              current:
+                type: integer
+              total:
+                type: integer
+    ReplacementOptions:
+      type: object
+      properties:
+        context:
+          $ref: '#/components/schemas/ReplacementContext'
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - date
+              - scheduleId
+              - professionalId
+              - startDate
+              - endDate
+            properties:
+              date:
+                type: string
+                format: date
+              scheduleId:
+                type: string
+              professionalId:
+                type: string
+              startDate:
+                type: string
+              endDate:
+                type: string
+        requiresPatientPreference:
+          type: boolean
+        bookingEnabled:
+          type: boolean
+        reserved:
+          const: false
+        fitInSupported:
+          const: false
+        checkedAt:
+          type: string
+    AbsenceContactEvent:
+      type: object
+      required:
+        - externalEventId
+        - event
+        - occurredAt
+      properties:
+        externalEventId:
+          type: string
+          maxLength: 160
+        event:
+          type: string
+          enum:
+            - SENT
+            - DELIVERED
+            - READ
+            - FAILED
+            - RESPONSE
+        occurredAt:
+          type: string
+          format: date-time
+          description: Data real do evento, com fuso, sem instante futuro.
+        messageId:
+          type: string
+          maxLength: 160
+        errorCode:
+          type: string
+          maxLength: 120
+        choice:
+          type: string
+          enum:
+            - CONTINUE_TREATMENT
+            - STOP_TREATMENT
+            - HUMAN_ASSISTANCE
+            - OTHER
+        text:
+          type: string
+          maxLength: 2000
+      additionalProperties: false
+    TreatmentInterruptedWebhook:
+      type: object
+      required:
+        - eventId
+        - type
+        - version
+        - patientId
+        - bundleId
+        - reason
+        - phone
+        - message
+        - appointmentIds
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        type:
+          const: TREATMENT_INTERRUPTED
+        version:
+          const: 1
+        patientId:
+          type: string
+        bundleId:
+          type: string
+        caseToken:
+          type:
+            - string
+            - 'null'
+        reason:
+          type: string
+          enum:
+            - NO_RESPONSE_AFTER_CONTACT
+            - PATIENT_STOPPED
+        phone:
+          type: string
+          description: Dígitos do telefone atual no Stenci; não presume que o cadastro inclua código de país.
+        message:
+          type: string
+        appointmentIds:
+          type: array
+          items:
+            type: string
+security:
+  - apiUserBearer: []
+paths:
+  /api/integrations/whatsapp/v1/health:
+    get:
+      tags:
+        - Infraestrutura
+      summary: Verifica credencial, versão, unidade, relógio e fuso
+      responses:
+        '200':
+          description: Integração disponível
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  version:
+                    type: string
+                  contractVersion:
+                    const: 1.9.0
+                  serverTime:
+                    type: string
+                  timeZone:
+                    type: string
+                  branchConfigured:
+                    type: boolean
+        '401':
+          description: Token ausente ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_health
+      x-endpoint-permission: GET /health
+  /api/integrations/whatsapp/v1/capabilities:
+    get:
+      tags:
+        - Infraestrutura
+      summary: Informa capacidades habilitadas e lacunas conhecidas
+      responses:
+        '200':
+          description: Mapa de capacidades
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authentication:
+                    const: API_USER_ENDPOINT_PERMISSIONS
+                  campaignDeliveryMode:
+                    const: API_PULL
+                  stenciAtomicSlotReservation:
+                    const: false
+                  evaluationBooking:
+                    type: boolean
+                  evaluationBookingRequiresConfiguration:
+                    type: boolean
+                  scheduledDefaultDays:
+                    const: 2
+                  confirmedDefaultDays:
+                    const: 1
+                  automaticPatternReplacement:
+                    const: true
+                  absenceTimeoutClosure:
+                    const: false
+                  completionFutureAppointmentsCheck:
+                    const: true
+                  unitClosureNotifications:
+                    const: true
+                  patientHistoryAccess:
+                    const: true
+                  absenceSeriesReplacementOptions:
+                    const: true
+                  scheduleBlockSameProfessionalReplication:
+                    const: true
+                  scheduleBlockSeriesTransfer:
+                    const: false
+                  seriesReplicationWithExpenses:
+                    const: false
+                  seriesReplicationFitIn:
+                    const: false
+                  absenceContactEvents:
+                    const: true
+                  patientInterruptionWebhook:
+                    const: true
+                additionalProperties:
+                  type:
+                    - boolean
+                    - string
+                    - integer
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_capabilities
+      x-endpoint-permission: GET /capabilities
+  /api/integrations/whatsapp/v1/appointments/scheduled:
+    get:
+      tags:
+        - Confirmações e lembretes
+      summary: Lista agendamentos que aguardam confirmação
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 7
+            default: 2
+      responses:
+        '200':
+          description: Lista e cobertura da coleta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branchId:
+                    type: string
+                  status:
+                    type: string
+                  from:
+                    type: string
+                    format: date
+                  to:
+                    type: string
+                    format: date
+                  serverTime:
+                    type: string
+                  coverage:
+                    $ref: '#/components/schemas/Coverage'
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AppointmentItem'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_appointments_scheduled
+      x-endpoint-permission: GET /appointments/scheduled
+  /api/integrations/whatsapp/v1/appointments/confirmed:
+    get:
+      tags:
+        - Confirmações e lembretes
+      summary: Lista confirmados elegíveis ao lembrete
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 7
+            default: 1
+      responses:
+        '200':
+          description: Lista e cobertura da coleta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branchId:
+                    type: string
+                  status:
+                    type: string
+                  from:
+                    type: string
+                    format: date
+                  to:
+                    type: string
+                    format: date
+                  serverTime:
+                    type: string
+                  coverage:
+                    $ref: '#/components/schemas/Coverage'
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AppointmentItem'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_appointments_confirmed
+      x-endpoint-permission: GET /appointments/confirmed
+  /api/integrations/whatsapp/v1/appointments/{appointmentId}/status:
+    post:
+      tags:
+        - Agenda Stenci
+      summary: Confirma ou cancela um agendamento observado
+      parameters:
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/AppointmentLocator'
+                - type: object
+                  required:
+                    - status
+                  properties:
+                    status:
+                      type: string
+                      enum:
+                        - scheduled
+                        - confirmed
+                        - patient_canceled
+                        - professional_canceled
+      responses:
+        '200':
+          description: Operação durável
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        '409':
+          description: Conflito ou resultado ambíguo
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_appointments_appointmentId_status
+      x-endpoint-permission: POST /appointments/{appointmentId}/status
+  /api/integrations/whatsapp/v1/appointments/{appointmentId}/reschedule:
+    post:
+      tags:
+        - Agenda Stenci
+      summary: Remarca na mesma agenda ou move para outra preservando o original no histórico
+      parameters:
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/AppointmentLocator'
+                - $ref: '#/components/schemas/AppointmentTarget'
+      responses:
+        '200':
+          description: Operação durável
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_appointments_appointmentId_reschedule
+      x-endpoint-permission: POST /appointments/{appointmentId}/reschedule
+  /api/integrations/whatsapp/v1/operations/{operationKey}:
+    get:
+      tags:
+        - Agenda Stenci
+      summary: Consulta uma escrita sem repeti-la após timeout
+      parameters:
+        - name: operationKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado da operação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        '404':
+          description: Operação não encontrada
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_operations_operationKey_
+      x-endpoint-permission: GET /operations/{operationKey}
+  /api/integrations/whatsapp/v1/absence-batches:
+    post:
+      tags:
+        - Faltas e retomada
+      summary: Cria ou recupera o lote diário de pacientes com faltas consecutivas
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                date:
+                  type: string
+                  format: date
+                  description: 'Opcional: hoje em America/Sao_Paulo. Permite dias anteriores; recusa data futura ou inválida.'
+      responses:
+        '201':
+          description: Lote pronto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Batch'
+        '409':
+          description: Cobertura da coleta incompleta
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_absence_batches
+      x-endpoint-permission: POST /absence-batches
+      description: >-
+        Corpo omitido ou {} consulta hoje. A quantidade de faltas consecutivas vem exclusivamente de Configurações →
+        Atendimento WhatsApp (padrão inicial 3). A Realmed define o início do histórico disponível e exige cobertura
+        completa. minimumMisses, historyStart e rule não são aceitos do parceiro (422 ABSENCE_SETTINGS_ONLY). Lotes
+        existentes preservam seus parâmetros e decisões; o retorno inclui minimum_misses e settings_revision.
+  /api/integrations/whatsapp/v1/absence-batches/{batchId}:
+    get:
+      tags:
+        - Faltas e retomada
+      summary: Consulta totais e cobertura do lote
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Lote
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Batch'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_absence_batches_batchId_
+      x-endpoint-permission: GET /absence-batches/{batchId}
+  /api/integrations/whatsapp/v1/absence-batches/{batchId}/items:
+    get:
+      tags:
+        - Faltas e retomada
+      summary: Lista casos tokenizados para contato
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Casos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AbsenceCase'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_absence_batches_batchId_items
+      x-endpoint-permission: GET /absence-batches/{batchId}/items
+  /api/integrations/whatsapp/v1/absence-cases/{caseToken}/response:
+    post:
+      tags:
+        - Faltas e retomada
+      summary: Registra a resposta estruturada do paciente
+      parameters:
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - choice
+                - externalEventId
+              properties:
+                choice:
+                  type: string
+                  enum:
+                    - CONTINUE_TREATMENT
+                    - STOP_TREATMENT
+                    - HUMAN_ASSISTANCE
+                    - NO_RESPONSE
+                    - OTHER
+                externalEventId:
+                  type: string
+                  maxLength: 160
+                text:
+                  type: string
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Resposta registrada ou repetição idempotente
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  choice:
+                    type: string
+                  billingStatus:
+                    type: string
+                  respondedAt:
+                    type:
+                      - string
+                      - 'null'
+                  repeated:
+                    type: boolean
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_absence_cases_caseToken_response
+      x-endpoint-permission: POST /absence-cases/{caseToken}/response
+  /api/integrations/whatsapp/v1/absence-cases/{caseToken}/resumption:
+    get:
+      tags:
+        - Faltas e retomada
+      summary: Retorna faltas, futuros e padrão habitual do paciente
+      parameters:
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Contexto atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  patientName:
+                    type: string
+                  minimumMisses:
+                    type: integer
+                  missingCount:
+                    type: integer
+                  missedAppointments:
+                    type: array
+                    items:
+                      type: object
+                  futureAppointments:
+                    type: array
+                    items:
+                      type: object
+                  usualDays:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        weekday:
+                          type: string
+                        label:
+                          type: string
+                        time:
+                          type:
+                            - string
+                            - 'null'
+                        occurrences:
+                          type: integer
+                        scheduleIds:
+                          type: array
+                          items:
+                            type: string
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_absence_cases_caseToken_resumption
+      x-endpoint-permission: GET /absence-cases/{caseToken}/resumption
+  /api/integrations/whatsapp/v1/absence-cases/{caseToken}/availability:
+    post:
+      tags:
+        - Faltas e retomada
+      summary: Consulta horários exatos e alternativas reais
+      parameters:
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keepUsualDays:
+                  type: boolean
+                weekdays:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - MONDAY
+                      - TUESDAY
+                      - WEDNESDAY
+                      - THURSDAY
+                      - FRIDAY
+                      - SATURDAY
+                      - SUNDAY
+                preferredTime:
+                  type: string
+                  pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+                horizonDays:
+                  type: integer
+                  minimum: 7
+                  maximum: 60
+                  default: 30
+      responses:
+        '200':
+          description: Opções; bookingEnabled deve ser true
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requested:
+                    type: object
+                  missingCount:
+                    type: integer
+                  exactMatches:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Slot'
+                  suggestions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Slot'
+                  availabilityCheckedAt:
+                    type: string
+                  bookingEnabled:
+                    type: boolean
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_absence_cases_caseToken_availability
+      x-endpoint-permission: POST /absence-cases/{caseToken}/availability
+  /api/integrations/whatsapp/v1/absence-cases/{caseToken}/book:
+    post:
+      tags:
+        - Faltas e retomada
+      summary: Cria exatamente as reposições confirmadas
+      parameters:
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - appointments
+              properties:
+                appointments:
+                  type: array
+                  items:
+                    allOf:
+                      - type: object
+                        required:
+                          - sourceAppointmentId
+                          - sourceDate
+                          - sourceScheduleId
+                        properties:
+                          sourceAppointmentId:
+                            type: string
+                          sourceDate:
+                            type: string
+                            format: date
+                          sourceScheduleId:
+                            type: string
+                      - $ref: '#/components/schemas/AppointmentTarget'
+      responses:
+        '200':
+          description: Reposições reconciliadas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  status:
+                    type: string
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Operation'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_absence_cases_caseToken_book
+      x-endpoint-permission: POST /absence-cases/{caseToken}/book
+      description: >-
+        Após a resposta CONTINUE_TREATMENT e o aceite das novas datas, envie uma reposição por falta do caso. A própria
+        API usa Replicar na mesma série, após a cauda, preservando missed nas origens e aumentando o total; não cria
+        cópias avulsas nem transforma as faltas em remarcações. Cada ocorrência possui proteção contra reposição
+        duplicada.
+  /api/integrations/whatsapp/v1/completion-batches:
+    post:
+      tags:
+        - Conclusão
+      summary: Cria ou recupera lote de ciclos explicitamente concluídos
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                date:
+                  type: string
+                  format: date
+                  description: >-
+                    Opcional. Sem corpo ou {}: ontem (D-1) no fuso America/Sao_Paulo, pelo relógio do servidor. Pode
+                    informar outra data não futura.
+      responses:
+        '201':
+          description: Lote pronto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Batch'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_completion_batches
+      x-endpoint-permission: POST /completion-batches
+      description: >-
+        Data opcional: D-1 em São Paulo. Além da coleta completa e finished x/x com total mínimo de dez, reconsulta o
+        histórico completo do paciente no Stenci e exclui agendamentos ativos posteriores. Falha/incompletude interrompe
+        o lote, sem falsa lista vazia.
+  /api/integrations/whatsapp/v1/completion-batches/{batchId}:
+    get:
+      tags:
+        - Conclusão
+      summary: Consulta totais do lote de pesquisa
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Lote
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Batch'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_completion_batches_batchId_
+      x-endpoint-permission: GET /completion-batches/{batchId}
+  /api/integrations/whatsapp/v1/completion-batches/{batchId}/items:
+    get:
+      tags:
+        - Conclusão
+      summary: Lista pacientes tokenizados para pesquisa
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Casos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CompletionCase'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_completion_batches_batchId_items
+      x-endpoint-permission: GET /completion-batches/{batchId}/items
+      description: >-
+        Reconfere o histórico atual antes de devolver casos pendentes para convite. Pesquisa já respondida permanece no
+        histórico, sem sobrescrita. Um novo atendimento ativo posterior retira o convite pendente da lista.
+  /api/integrations/whatsapp/v1/completion-cases/{caseToken}/response:
+    post:
+      tags:
+        - Conclusão
+      summary: Registra a pesquisa final
+      parameters:
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - structureRating
+                - serviceRating
+                - professionalsRating
+                - overallRating
+                - wouldRecommend
+                - externalEventId
+              properties:
+                structureRating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                serviceRating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                professionalsRating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                overallRating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                wouldRecommend:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  description: >-
+                    De 1 a 10, quanto você recomendaria a Realmed? Escala de recomendação solicitada pela clínica. Não
+                    enviar true/false em respostas novas.
+                comment:
+                  type: string
+                  maxLength: 2000
+                externalEventId:
+                  type: string
+                  maxLength: 160
+      responses:
+        '200':
+          description: Pesquisa registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  status:
+                    type: string
+                  repeated:
+                    type: boolean
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_completion_cases_caseToken_response
+      x-endpoint-permission: POST /completion-cases/{caseToken}/response
+      description: >-
+        As quatro avaliações gerais continuam de 1 a 5. wouldRecommend agora é nota inteira de 1 a 10, sem coerção de
+        booleano/string e sem converter respostas históricas sim/não. Mesmo evento e conteúdo recuperam resultado;
+        resposta já concluída não é sobrescrita. Repetição exata de um evento legado booleano continua idempotente
+        apenas quando já estava gravado.
+  /api/integrations/whatsapp/v1/campaigns/{campaignId}/recipients:
+    get:
+      tags:
+        - Campanhas
+      summary: Retorna mensagem e público congelado da revisão aprovada
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: revision
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Campanha e destinatários
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  campaign:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      revision:
+                        type: integer
+                      name:
+                        type: string
+                      message:
+                        type: string
+                      sendAt:
+                        type: string
+                      sendDeadlineAt:
+                        type: string
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        patientToken:
+                          type: string
+                        patientName:
+                          type: string
+                        phone:
+                          type: string
+        '409':
+          description: Revisão não aprovada
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_campaigns_campaignId_recipients
+      x-endpoint-permission: GET /campaigns/{campaignId}/recipients
+  /api/integrations/whatsapp/v1/schedule-blocks:
+    post:
+      tags:
+        - Agenda Stenci
+      summary: Cria um bloqueio técnico em período livre
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/AppointmentTarget'
+                - type: object
+                  properties:
+                    notes:
+                      type: string
+                      maxLength: 500
+      responses:
+        '201':
+          description: Bloqueio reconciliado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_schedule_blocks
+      x-endpoint-permission: POST /schedule-blocks
+  /api/integrations/whatsapp/v1/schedule-blocks/{appointmentId}:
+    delete:
+      tags:
+        - Agenda Stenci
+      summary: Remove e reconcilia um bloqueio existente
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - date
+                - scheduleId
+              properties:
+                date:
+                  type: string
+                  format: date
+                scheduleId:
+                  type: string
+      responses:
+        '200':
+          description: Bloqueio removido e ausência reconciliada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: delete_api_integrations_whatsapp_v1_schedule_blocks_appointmentId_
+      x-endpoint-permission: DELETE /schedule-blocks/{appointmentId}
+  /api/integrations/whatsapp/v1/schedule-block-plans:
+    get:
+      tags:
+        - Agenda Stenci
+      summary: Lista planejamentos aguardando tratamento dos pacientes
+      responses:
+        '200':
+          description: Planejamentos pendentes ou prontos para bloquear
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        status:
+                          type: string
+                        revision:
+                          type: integer
+                        scheduleId:
+                          type: string
+                        scheduleName:
+                          type:
+                            - string
+                            - 'null'
+                        professionalId:
+                          type: string
+                        professionalName:
+                          type:
+                            - string
+                            - 'null'
+                        startDate:
+                          type: string
+                        endDate:
+                          type: string
+                        notes:
+                          type:
+                            - string
+                            - 'null'
+                        impactedTotal:
+                          type: integer
+                        resolvedTotal:
+                          type: integer
+                        stenciBlockAppointmentId:
+                          type:
+                            - string
+                            - 'null'
+                        patientsEndpoint:
+                          type: string
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_schedule_block_plans
+      x-endpoint-permission: GET /schedule-block-plans
+  /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/patients:
+    get:
+      tags:
+        - Agenda Stenci
+      summary: Lista pacientes congelados no planejamento
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Escolha
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        caseToken:
+                          type: string
+                        appointmentId:
+                          type: string
+                        patientId:
+                          type: string
+                        patientName:
+                          type: string
+                        phone:
+                          type:
+                            - string
+                            - 'null'
+                        contactStatus:
+                          type: string
+                        choice:
+                          type: string
+                        executionStatus:
+                          type: string
+                        source:
+                          type: object
+                        target:
+                          type:
+                            - object
+                            - 'null'
+                        revision:
+                          type: integer
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_schedule_block_plans_planId_patients
+      x-endpoint-permission: GET /schedule-block-plans/{planId}/patients
+  /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/patients/{caseToken}/response:
+    post:
+      tags:
+        - Agenda Stenci
+      summary: Registra a escolha individual do paciente
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - choice
+                - externalEventId
+              properties:
+                choice:
+                  type: string
+                  enum:
+                    - SUBSTITUTE
+                    - SAME_PROFESSIONAL
+                    - HUMAN_ASSISTANCE
+                externalEventId:
+                  type: string
+      responses:
+        '200':
+          description: Resposta idempotente registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  appointmentId:
+                    type: string
+                  patientId:
+                    type: string
+                  patientName:
+                    type: string
+                  phone:
+                    type:
+                      - string
+                      - 'null'
+                  choice:
+                    type: string
+                  executionStatus:
+                    type: string
+                  contactStatus:
+                    type: string
+                  revision:
+                    type: integer
+                  repeated:
+                    type: boolean
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_schedule_block_plans_planId_patients_caseToken_response
+      x-endpoint-permission: POST /schedule-block-plans/{planId}/patients/{caseToken}/response
+  /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/patients/{caseToken}/options:
+    post:
+      tags:
+        - Agenda Stenci
+      summary: Consulta opções reais para remarcação ou troca de profissional
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - mode
+              properties:
+                mode:
+                  type: string
+                  enum:
+                    - SUBSTITUTE
+                    - SAME_PROFESSIONAL
+                dates:
+                  type: array
+                  items:
+                    type: string
+                    format: date
+                scheduleIds:
+                  type: array
+                  items:
+                    type: string
+                weekdays:
+                  type: array
+                  minItems: 1
+                  maxItems: 7
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                      - SUNDAY
+                      - MONDAY
+                      - TUESDAY
+                      - WEDNESDAY
+                      - THURSDAY
+                      - FRIDAY
+                      - SATURDAY
+                  description: >-
+                    Omitido: usa dias/horários repetidos e observados na mesma série. Informe após esclarecer
+                    preferência incerta.
+                preferredTime:
+                  type:
+                    - string
+                    - 'null'
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                  description: Horário HH:mm confirmado com o paciente; não fabrica vaga.
+                horizonDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 90
+                  default: 60
+                  description: >-
+                    Janela após a cauda completa da série (ou hoje, se posterior); consulta no máximo 20 ocorrências
+                    candidatas.
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - type: object
+                    properties:
+                      mode:
+                        type: string
+                      dates:
+                        type: array
+                        items:
+                          type: string
+                          format: date
+                      schedules:
+                        type: array
+                        items:
+                          type: object
+                      requiresScheduleSelection:
+                        type: boolean
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Slot'
+                  - type: object
+                    properties:
+                      context:
+                        $ref: '#/components/schemas/ReplacementContext'
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - date
+                            - scheduleId
+                            - professionalId
+                            - startDate
+                            - endDate
+                          properties:
+                            date:
+                              type: string
+                              format: date
+                            scheduleId:
+                              type: string
+                            professionalId:
+                              type: string
+                            startDate:
+                              type: string
+                            endDate:
+                              type: string
+                      requiresPatientPreference:
+                        type: boolean
+                      bookingEnabled:
+                        type: boolean
+                      reserved:
+                        const: false
+                      fitInSupported:
+                        const: false
+                      checkedAt:
+                        type: string
+                      mode:
+                        const: SAME_PROFESSIONAL
+        '422':
+          description: Datas ou agendas inválidas
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_schedule_block_plans_planId_patients_caseToken_options
+      x-endpoint-permission: POST /schedule-block-plans/{planId}/patients/{caseToken}/options
+      description: >-
+        SUBSTITUTE: prioridade no mesmo dia/horário e unidade, plano compatível e vínculo explícito; dates omitido usa o
+        dia da origem. SAME_PROFESSIONAL: retorna ReplacementOptions com padrão e vagas depois da cauda da série, sem
+        exigir dates. A oferta não significa gravação.
+  /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/patients/{caseToken}/reschedule:
+    post:
+      tags:
+        - Agenda Stenci
+      summary: Remarca ou transfere o paciente e reconcilia o Stenci
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentTarget'
+      responses:
+        '200':
+          description: Alteração reconciliada e caso resolvido
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  executionStatus:
+                    type: string
+                  operation:
+                    $ref: '#/components/schemas/Operation'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_schedule_block_plans_planId_patients_caseToken_reschedule
+      x-endpoint-permission: POST /schedule-block-plans/{planId}/patients/{caseToken}/reschedule
+      description: >-
+        SAME_PROFESSIONAL agora utiliza Replicar na mesma série com origem rescheduled, preservando o horário anterior;
+        protege contra reposição duplicada. Transferência para outro profissional preservando série aguarda contrato
+        específico: SUBSTITUTE retorna SCHEDULE_BLOCK_TRANSFER_CONTRACT_REQUIRED antes da escrita. A equipe pode
+        executar manualmente e usar /resolve com evidência da série e remoção da origem.
+  /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/patients/{caseToken}/resolve:
+    post:
+      tags:
+        - Agenda Stenci
+      summary: Confere uma solução executada manualmente no Stenci
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - resolution
+              properties:
+                resolution:
+                  type: string
+                  enum:
+                    - MANUAL_RESCHEDULE
+                    - REMOVED
+                targetAppointmentId:
+                  type: string
+                targetDate:
+                  type: string
+                  format: date
+                targetScheduleId:
+                  type: string
+      responses:
+        '200':
+          description: Evidência Stenci conferida e caso resolvido
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  appointmentId:
+                    type: string
+                  patientId:
+                    type: string
+                  patientName:
+                    type: string
+                  phone:
+                    type:
+                      - string
+                      - 'null'
+                  choice:
+                    type: string
+                  executionStatus:
+                    type: string
+                  contactStatus:
+                    type: string
+                  revision:
+                    type: integer
+                  repeated:
+                    type: boolean
+        '409':
+          description: A solução informada não foi confirmada no Stenci
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_schedule_block_plans_planId_patients_caseToken_resolve
+      x-endpoint-permission: POST /schedule-block-plans/{planId}/patients/{caseToken}/resolve
+  /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/finalize:
+    post:
+      tags:
+        - Agenda Stenci
+      summary: Bloqueia somente depois que o período estiver sem pacientes
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Bloqueio criado e reconciliado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  status:
+                    type: string
+                  revision:
+                    type: integer
+                  scheduleId:
+                    type: string
+                  scheduleName:
+                    type:
+                      - string
+                      - 'null'
+                  professionalId:
+                    type: string
+                  professionalName:
+                    type:
+                      - string
+                      - 'null'
+                  startDate:
+                    type: string
+                  endDate:
+                    type: string
+                  notes:
+                    type:
+                      - string
+                      - 'null'
+                  impactedTotal:
+                    type: integer
+                  resolvedTotal:
+                    type: integer
+                  stenciBlockAppointmentId:
+                    type:
+                      - string
+                      - 'null'
+                  patientsEndpoint:
+                    type: string
+        '409':
+          description: Ainda há paciente pendente ou presente no período
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_schedule_block_plans_planId_finalize
+      x-endpoint-permission: POST /schedule-block-plans/{planId}/finalize
+  /api/integrations/whatsapp/v1/settings:
+    get:
+      tags:
+        - Complementos de integração
+      summary: Consulta parâmetros salvos na Realmed
+      parameters: []
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_settings
+      x-endpoint-permission: GET /settings
+  /api/integrations/whatsapp/v1/locations:
+    get:
+      tags:
+        - Complementos de integração
+      summary: Lista locais Stenci e endereços configurados
+      parameters: []
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branchId:
+                    type: string
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Location'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_locations
+      x-endpoint-permission: GET /locations
+  /api/integrations/whatsapp/v1/holidays:
+    get:
+      tags:
+        - Complementos de integração
+      summary: Lista feriados ativos no horizonte; não altera a agenda
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: advanceDays
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 90
+            default: 10
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branchId:
+                    type: string
+                  from:
+                    type: string
+                    format: date
+                  to:
+                    type: string
+                    format: date
+                  advanceDays:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        name:
+                          type: string
+                        startDate:
+                          type: string
+                          format: date
+                        endDate:
+                          type: string
+                          format: date
+                        message:
+                          type:
+                            - string
+                            - 'null'
+                        revision:
+                          type: integer
+                        scope:
+                          type: string
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        Consulta legada de metadados, preservada por compatibilidade. Para obter pacientes a avisar, use GET
+        /holiday-notifications. A antecedência desse aviso vem do cadastro de cada fechamento.
+      operationId: get_api_integrations_whatsapp_v1_holidays
+      x-endpoint-permission: GET /holidays
+  /api/integrations/whatsapp/v1/absence-cases/{caseToken}/contact:
+    post:
+      tags:
+        - Complementos de integração
+      summary: Registra quando a Omnvye enviou o contato de faltas
+      parameters:
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - externalEventId
+                - sentAt
+              properties:
+                externalEventId:
+                  type: string
+                  maxLength: 160
+                sentAt:
+                  type: string
+                  format: date-time
+                  description: Instante real com fuso, sem data futura
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  sentAt:
+                    type: string
+                  repeated:
+                    type: boolean
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_absence_cases_caseToken_contact
+      x-endpoint-permission: POST /absence-cases/{caseToken}/contact
+  /api/integrations/whatsapp/v1/absence-followups:
+    get:
+      tags:
+        - Complementos de integração
+      summary: Lista contatos de faltas que aguardam resposta; não se aplica à confirmação da agenda
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        caseToken:
+                          type: string
+                        patientId:
+                          type: string
+                        patientName:
+                          type: string
+                        phone:
+                          type: string
+                        choice:
+                          type: string
+                        firstSentAt:
+                          type: string
+                  pagination:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      pageSize:
+                        type: integer
+                      total:
+                        type: integer
+                  waitingHours:
+                    type: integer
+                  settingsRevision:
+                    type: integer
+                  serverTime:
+                    type: string
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        Usa o prazo absenceResponseWaitingHours de Configurações → Atendimento WhatsApp, padrão inicial 48 h desde o
+        primeiro envio real registrado. Sem waitingHours na query. Essa regra é do relatório de faltas sem resposta e
+        não da confirmação de agenda; não cancela sessões automaticamente.
+      operationId: get_api_integrations_whatsapp_v1_absence_followups
+      x-endpoint-permission: GET /absence-followups
+  /api/integrations/whatsapp/v1/absence-cases/{caseToken}/future-appointments:
+    get:
+      tags:
+        - Complementos de integração
+      summary: Reconsulta no Stenci os agendamentos futuros ativos do mesmo paciente
+      parameters:
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  patientId:
+                    type: string
+                  choice:
+                    type: string
+                  fetchedAt:
+                    type: string
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        appointmentId:
+                          type: string
+                        patientId:
+                          type: string
+                        startDate:
+                          type: string
+                        endDate:
+                          type: string
+                        scheduleId:
+                          type: string
+                        scheduleName:
+                          type: string
+                        status:
+                          type: string
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_absence_cases_caseToken_future_appointments
+      x-endpoint-permission: GET /absence-cases/{caseToken}/future-appointments
+  /api/integrations/whatsapp/v1/absence-cases/{caseToken}/cancel-future:
+    post:
+      tags:
+        - Complementos de integração
+      summary: Cancela somente sessões selecionadas após desistência explícita, preservando o histórico
+      parameters:
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - confirmed
+                - appointments
+              properties:
+                confirmed:
+                  const: true
+                appointments:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required:
+                      - appointmentId
+                      - date
+                      - scheduleId
+                    properties:
+                      appointmentId:
+                        type: string
+                      date:
+                        type: string
+                        format: date
+                      scheduleId:
+                        type: string
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                      - SUCCEEDED
+                      - PARTIAL
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Operation'
+                  failedAppointmentId:
+                    type: string
+                  errorCode:
+                    type: string
+                  deletion:
+                    const: false
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_absence_cases_caseToken_cancel_future
+      x-endpoint-permission: POST /absence-cases/{caseToken}/cancel-future
+  /api/integrations/whatsapp/v1/conversion-candidates:
+    get:
+      tags:
+        - Complementos de integração
+      summary: Lista quem avaliou e não tem sessão posterior; usa exclusivamente Configurações da Realmed
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                  settingsRevision:
+                    type: integer
+                  date:
+                    type: string
+                    format: date
+                  from:
+                    type: string
+                    format: date
+                  waitingDays:
+                    type: integer
+                  lookbackDays:
+                    type: integer
+                  rule:
+                    type: string
+                  coverage:
+                    type: object
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        patientId:
+                          type: string
+                        patientName:
+                          type: string
+                        phone:
+                          type:
+                            - string
+                            - 'null'
+                        evaluationAppointmentId:
+                          type: string
+                        evaluationDate:
+                          type: string
+                          format: date
+                        scheduleId:
+                          type: string
+                        scheduleName:
+                          type: string
+                  pagination:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      pageSize:
+                        type: integer
+                      total:
+                        type: integer
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_conversion_candidates
+      x-endpoint-permission: GET /conversion-candidates
+  /api/integrations/whatsapp/v1/evaluations/catalogs:
+    get:
+      tags:
+        - Avaliações pelo WhatsApp
+      summary: 'A03: unidades e opções da avaliação antes de identificar o paciente'
+      parameters: []
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  unit:
+                    type:
+                      - string
+                      - 'null'
+                  address:
+                    type:
+                      - string
+                      - 'null'
+                  locations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        placeId:
+                          type: string
+                        name:
+                          type: string
+                        address:
+                          type: string
+                        scheduleIds:
+                          type: array
+                          items:
+                            type: string
+                  contact:
+                    type: string
+                  insurances:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          type: string
+                        insuranceName:
+                          type: string
+                        planName:
+                          type: string
+                        cardRequired:
+                          type: boolean
+                        expiryRequired:
+                          type: boolean
+                        placeIds:
+                          type: array
+                          items:
+                            type: string
+                  minDate:
+                    type: string
+                    format: date
+                  maxDate:
+                    type: string
+                    format: date
+                  durationMinutes:
+                    type: integer
+                  leadMinutes:
+                    type: integer
+                  timeZone:
+                    type: string
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_evaluations_catalogs
+      x-endpoint-permission: GET /evaluations/catalogs
+  /api/integrations/whatsapp/v1/evaluations/availability:
+    post:
+      tags:
+        - Avaliações pelo WhatsApp
+      summary: 'A07: horários da unidade escolhida; consulta não reserva vaga nem exige CPF'
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - date
+                - insuranceKey
+              properties:
+                date:
+                  type: string
+                  format: date
+                insuranceKey:
+                  type: string
+                placeId:
+                  type: string
+                  description: >-
+                    placeId retornado em catalogs.locations. Obrigatório quando há mais de uma unidade habilitada;
+                    preserva a unidade em details/quote/book.
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  date:
+                    type: string
+                    format: date
+                  placeId:
+                    type: string
+                  unit:
+                    type: string
+                  slots:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        time:
+                          type: string
+                        available:
+                          type: boolean
+                        label:
+                          type: string
+                  serverNow:
+                    type: string
+                  reserved:
+                    const: false
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_evaluations_availability
+      x-endpoint-permission: POST /evaluations/availability
+  /api/integrations/whatsapp/v1/evaluations/identify:
+    post:
+      tags:
+        - Avaliações pelo WhatsApp
+      summary: 'A12: localizar CPF exato; sem dados existentes antes do nascimento'
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - cpf
+              properties:
+                cpf:
+                  type: string
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  context:
+                    type: string
+                  needsBirthDate:
+                    type: boolean
+                  expiresInSeconds:
+                    type: integer
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_evaluations_identify
+      x-endpoint-permission: POST /evaluations/identify
+  /api/integrations/whatsapp/v1/evaluations/birth-date:
+    post:
+      tags:
+        - Avaliações pelo WhatsApp
+      summary: 'A14: validar nascimento; cinco falhas por CPF bloqueiam por 15 minutos'
+      parameters:
+        - $ref: '#/components/parameters/BookingContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - birthDate
+              properties:
+                birthDate:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  verified:
+                    type: boolean
+                  patient:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      birthDate:
+                        type: string
+                        format: date
+                      phone:
+                        type: string
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_evaluations_birth_date
+      x-endpoint-permission: POST /evaluations/birth-date
+  /api/integrations/whatsapp/v1/evaluations/details:
+    post:
+      tags:
+        - Avaliações pelo WhatsApp
+      summary: 'A17: preparar dados e unidade em memória; gender obrigatório para paciente novo'
+      parameters:
+        - $ref: '#/components/parameters/BookingContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - phone
+                - insuranceKey
+              properties:
+                name:
+                  type: string
+                birthDate:
+                  type: string
+                  format: date
+                phone:
+                  type: string
+                gender:
+                  type: string
+                  enum:
+                    - female
+                    - male
+                insuranceKey:
+                  type: string
+                placeId:
+                  type: string
+                  description: >-
+                    placeId retornado em catalogs.locations. Obrigatório quando há mais de uma unidade habilitada;
+                    preserva a unidade em details/quote/book.
+                cardNumber:
+                  type: string
+                cardExpiry:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  prepared:
+                    type: boolean
+                  savedInStenci:
+                    const: false
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_evaluations_details
+      x-endpoint-permission: POST /evaluations/details
+  /api/integrations/whatsapp/v1/evaluations/quote:
+    post:
+      tags:
+        - Avaliações pelo WhatsApp
+      summary: 'A18: reconsultar vaga, profissional e preço na unidade escolhida; proposta por três minutos sem reserva'
+      parameters:
+        - $ref: '#/components/parameters/BookingContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - date
+                - time
+              properties:
+                date:
+                  type: string
+                  format: date
+                time:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quoteToken:
+                    type: string
+                  expiresAt:
+                    type: string
+                    format: date-time
+                  startDate:
+                    type: string
+                  endDate:
+                    type: string
+                  placeId:
+                    type: string
+                  unit:
+                    type: string
+                  address:
+                    type: string
+                  totalInsurance:
+                    type: number
+                  totalParticular:
+                    type: number
+                  reserved:
+                    const: false
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_evaluations_quote
+      x-endpoint-permission: POST /evaluations/quote
+  /api/integrations/whatsapp/v1/evaluations/book:
+    post:
+      tags:
+        - Avaliações pelo WhatsApp
+      summary: 'A24–A26: criar cadastro/agendamento e reconciliar; sem repetir POST incerto'
+      parameters:
+        - $ref: '#/components/parameters/BookingContext'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - quoteToken
+                - confirmed
+              properties:
+                quoteToken:
+                  type: string
+                confirmed:
+                  const: true
+      responses:
+        '201':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationBookingOperation'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_evaluations_book
+      x-endpoint-permission: POST /evaluations/book
+  /api/integrations/whatsapp/v1/appointments/{appointmentId}:
+    get:
+      tags:
+        - Complementos de integração
+      summary: Conferir situação, série e telefone atuais no Stenci antes de enviar
+      parameters:
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: scheduleId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  appointmentId:
+                    type:
+                      - string
+                      - 'null'
+                  key:
+                    type:
+                      - string
+                      - 'null'
+                  scheduleId:
+                    type:
+                      - string
+                      - 'null'
+                  startDate:
+                    type:
+                      - string
+                      - 'null'
+                  endDate:
+                    type:
+                      - string
+                      - 'null'
+                  status:
+                    type:
+                      - string
+                      - 'null'
+                  patientId:
+                    type:
+                      - string
+                      - 'null'
+                  professionalId:
+                    type:
+                      - string
+                      - 'null'
+                  patientName:
+                    type:
+                      - string
+                      - 'null'
+                  phone:
+                    type:
+                      - string
+                      - 'null'
+                  contactChecked:
+                    type: boolean
+                  bundleId:
+                    type:
+                      - string
+                      - 'null'
+                  bundle:
+                    type: object
+                    properties:
+                      current:
+                        type: integer
+                      total:
+                        type: integer
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_appointments_appointmentId_
+      x-endpoint-permission: GET /appointments/{appointmentId}
+  /api/integrations/whatsapp/v1/campaigns:
+    get:
+      tags:
+        - Complementos de integração
+      summary: lista campanhas aprovadas dentro do período de envio; consulta pelo parceiro
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serverTime:
+                    type: string
+                  timeZone:
+                    type: string
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        revision:
+                          type: integer
+                        name:
+                          type: string
+                        sendAt:
+                          type: string
+                        sendDeadlineAt:
+                          type: string
+                        recipientsEndpoint:
+                          type: string
+                  pagination:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      pageSize:
+                        type: integer
+                      total:
+                        type: integer
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_api_integrations_whatsapp_v1_campaigns
+      x-endpoint-permission: GET /campaigns
+  /api/auth/login:
+    post:
+      tags:
+        - Autenticação
+      summary: Obtém token de acesso com usuário do tipo API
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  tokenType:
+                    const: Bearer
+                  expiresInSeconds:
+                    const: 7200
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      username:
+                        type: string
+                      accountType:
+                        const: API
+                      role:
+                        const: user
+                      authProvider:
+                        const: LOCAL
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+      operationId: post_api_auth_login
+  /api/integrations/whatsapp/v1/appointments/{appointmentId}/availability:
+    post:
+      tags:
+        - Complementos de integração
+      summary: 'C34: consulta vagas para remarcar na mesma agenda, profissional e plano; sem gravação'
+      parameters:
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - date
+                - scheduleId
+                - dates
+              properties:
+                date:
+                  type: string
+                  format: date
+                scheduleId:
+                  type: string
+                dates:
+                  type: array
+                  minItems: 1
+                  maxItems: 7
+                  items:
+                    type: string
+                    format: date
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  source:
+                    type: object
+                    properties:
+                      appointmentId:
+                        type: string
+                      scheduleId:
+                        type: string
+                      startDate:
+                        type: string
+                      endDate:
+                        type: string
+                      status:
+                        type: string
+                      patientId:
+                        type: string
+                      professionalId:
+                        type: string
+                  durationMinutes:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date:
+                          type: string
+                          format: date
+                        scheduleId:
+                          type: string
+                        professionalId:
+                          type: string
+                        startDate:
+                          type: string
+                        endDate:
+                          type: string
+                  checkedAt:
+                    type: string
+                  reserved:
+                    const: false
+                  sameSchedule:
+                    const: true
+                  sameProfessional:
+                    const: true
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_api_integrations_whatsapp_v1_appointments_appointmentId_availability
+      x-endpoint-permission: POST /appointments/{appointmentId}/availability
+      description: >-
+        Consulta vagas normais de datas explícitas também para origens missed/patient_canceled/rescheduled. Mantém
+        agenda, profissional, plano e duração. Para calcular datas após a cauda pelo padrão, use /replacement-options.
+        /reschedule é reservado a agendamento avulso ativo; sessões de série usam /replacements.
+  /api/integrations/whatsapp/v1/appointments/{appointmentId}/replacements:
+    post:
+      tags:
+        - Complementos de integração
+      summary: Registra a remarcação de uma origem ativa e repõe no final da mesma série, ou repõe uma ocorrência já registrada
+      parameters:
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - sourceDate
+                - sourceScheduleId
+                - targetScheduleId
+                - professionalId
+                - startDate
+                - endDate
+                - confirmed
+              properties:
+                sourceDate:
+                  type: string
+                  format: date
+                sourceScheduleId:
+                  type: string
+                targetScheduleId:
+                  type: string
+                professionalId:
+                  type: string
+                startDate:
+                  type: string
+                  description: Data/hora local AAAA-MM-DDTHH:mm; futura e após o fim do último da mesma série.
+                endDate:
+                  type: string
+                sourceStatus:
+                  type: string
+                  enum:
+                    - rescheduled
+                  description: >-
+                    Para pedido de remarcação de origem scheduled/confirmed, envie rescheduled: a própria API grava esse
+                    status antes de replicar, na mesma chamada Realmed. Não exige PUT/status prévio. Em
+                    missed/patient_canceled/rescheduled já registrados, a situação é preservada.
+                confirmed:
+                  const: true
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeriesReplacementOperation'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        Nos pedidos à IA e nas respostas à confirmação/lembrete, após o aceite do destino, uma chamada com
+        sourceStatus=rescheduled transforma scheduled/confirmed em rescheduled e replica uma sessão no final da mesma
+        série. A Realmed executa as duas gravações internas, sem alteração manual ou chamada prévia de status pelo
+        parceiro. Ocorrência já missed/patient_canceled/rescheduled é preservada e recebe somente a reposição. Requer
+        histórico completo e conferência de todos os contadores. Não muda os horários anteriores. Série sem
+        identificação, transferência, encaixe ou configuração financeira não validada exigem recepção. A mesma
+        ocorrência não pode gerar outra reposição com uma chave nova. Após resultado ambíguo, consultar a operação;
+        nunca reenviar com outra chave.
+      operationId: post_api_integrations_whatsapp_v1_appointments_appointmentId_replacements
+      x-endpoint-permission: POST /appointments/{appointmentId}/replacements
+  /api/integrations/whatsapp/v1/holiday-notifications:
+    get:
+      tags:
+        - Complementos de integração
+      summary: Lista diretamente os pacientes que devem receber aviso de fechamento no dia consultado
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+            description: 'Dia do aviso, no fuso America/Sao_Paulo. Omitido: hoje. Não é a data do feriado.'
+        - name: placeId
+          in: query
+          required: false
+          schema:
+            type: string
+            description: 'Código do local Stenci (unidade). Omitido: todas as unidades cadastradas.'
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HolidayAudience'
+        '202':
+          description: >-
+            Preparação em andamento; repetir somente este mesmo endpoint após Retry-After. Não enviar com
+            coverage.complete=false.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HolidayAudience'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Segundos antes de repetir a consulta (30).
+        '409':
+          description: Série/unidade de paciente não identificada. Conferir reviewRequired antes de enviar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HolidayAudience'
+        '503':
+          description: Conexão/cadastro incompleto ou falha de histórico. Não interpretar como ausência de pacientes.
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/HolidayAudience'
+                  - $ref: '#/components/schemas/Error'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 404 inexistente; 409 conflito ou proposta alterada; 410 contexto
+            expirado; 429 aguardar Retry-After; 502 falha/resultado ambíguo; 503 configuração pendente. Consultar GET
+            /operations/{operationKey} após escrita incerta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        A equipe cadastra Feriado, Recesso ou Férias coletivas em Atendimento WhatsApp → Eventos: início/fim inclusivos,
+        unidades e dias de antecedência. O aviso vence exatamente em início menos antecedência. A Realmed identifica a
+        mesma série de tratamento por ID Stenci em cada unidade afetada: primeiro atendimento relevante até o fim do
+        fechamento e último a partir do início. Não exige sessão no dia exato. Exclui quem termina antes, começa depois,
+        avaliações e lacunas entre séries distintas. Não cancela nem bloqueia agenda. GET não registra envio. Paciente
+        elegível sem telefone permanece com contactable=false. Dados incompletos não são lista vazia.
+      operationId: get_api_integrations_whatsapp_v1_holiday_notifications
+      x-endpoint-permission: GET /holiday-notifications
+  /api/integrations/whatsapp/v1/appointments/{appointmentId}/replacement-options:
+    post:
+      tags:
+        - Complementos de integração
+      summary: Consulta a série completa e propõe vagas no final pelo padrão habitual
+      parameters:
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - date
+                - scheduleId
+              properties:
+                date:
+                  type: string
+                  format: date
+                scheduleId:
+                  type: string
+                weekdays:
+                  type: array
+                  minItems: 1
+                  maxItems: 7
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                      - SUNDAY
+                      - MONDAY
+                      - TUESDAY
+                      - WEDNESDAY
+                      - THURSDAY
+                      - FRIDAY
+                      - SATURDAY
+                  description: >-
+                    Omitido: usa dias/horários repetidos e observados na mesma série. Informe após esclarecer
+                    preferência incerta.
+                preferredTime:
+                  type:
+                    - string
+                    - 'null'
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                  description: Horário HH:mm confirmado com o paciente; não fabrica vaga.
+                horizonDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 90
+                  default: 60
+                  description: >-
+                    Janela após a cauda completa da série (ou hoje, se posterior); consulta no máximo 20 ocorrências
+                    candidatas.
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplacementOptions'
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 409 conflito; 410 contexto expirado; 429 limite; 502/503 leitura/escrita
+            incompleta. Não transformar falha em sucesso ou lista vazia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        Aceita origem scheduled, confirmed, missed, patient_canceled ou rescheduled. Lê histórico e calendários
+        completos da mesma série. Padrão ignora faltas/cancelamentos/remarcações; exige repetição observada, ou
+        preferência explícita. Não usa somente a janela do coletor para determinar o último atendimento.
+        requiresPatientPreference=true pede esclarecimento e nova consulta. bookingEnabled=false exige conferir
+        blockers: série transferida ou contrato financeiro ainda não validado não autoriza escrita. As opções não
+        reservam e são revalidadas em /replacements. Encaixe não é fabricado.
+      operationId: post_api_integrations_whatsapp_v1_appointments_appointmentId_replacement_options
+      x-endpoint-permission: POST /appointments/{appointmentId}/replacement-options
+  /api/integrations/whatsapp/v1/absence-cases/{caseToken}/replacement-options:
+    post:
+      tags:
+        - Complementos de integração
+      summary: Planeja as reposições das faltas agrupando origens pela série Stenci completa
+      parameters:
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                weekdays:
+                  type: array
+                  minItems: 1
+                  maxItems: 7
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                      - SUNDAY
+                      - MONDAY
+                      - TUESDAY
+                      - WEDNESDAY
+                      - THURSDAY
+                      - FRIDAY
+                      - SATURDAY
+                  description: >-
+                    Omitido: usa dias/horários repetidos e observados na mesma série. Informe após esclarecer
+                    preferência incerta.
+                preferredTime:
+                  type:
+                    - string
+                    - 'null'
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                  description: Horário HH:mm confirmado com o paciente; não fabrica vaga.
+                horizonDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 90
+                  default: 60
+                  description: >-
+                    Janela após a cauda completa da série (ou hoje, se posterior); consulta no máximo 20 ocorrências
+                    candidatas.
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        context:
+                          $ref: '#/components/schemas/ReplacementContext'
+                        items:
+                          type: array
+                          items:
+                            type: object
+                            required:
+                              - date
+                              - scheduleId
+                              - professionalId
+                              - startDate
+                              - endDate
+                            properties:
+                              date:
+                                type: string
+                                format: date
+                              scheduleId:
+                                type: string
+                              professionalId:
+                                type: string
+                              startDate:
+                                type: string
+                              endDate:
+                                type: string
+                        requiresPatientPreference:
+                          type: boolean
+                        bookingEnabled:
+                          type: boolean
+                        reserved:
+                          const: false
+                        fitInSupported:
+                          const: false
+                        checkedAt:
+                          type: string
+                        sourceAppointments:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              appointmentId:
+                                type: string
+                              date:
+                                type: string
+                                format: date
+                              scheduleId:
+                                type: string
+                        requiredReplacements:
+                          type: integer
+                  reserved:
+                    const: false
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 409 conflito; 410 contexto expirado; 429 limite; 502/503 leitura/escrita
+            incompleta. Não transformar falha em sucesso ou lista vazia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        Requer CONTINUE_TREATMENT. Cada grupo identifica as faltas pertencentes à mesma série e quantas reposições são
+        necessárias. O consumidor apresenta datas distintas e obtém aceite. /book valida todas as origens/destinos antes
+        de gravar e executa em ordem cronológica; cada falta continua missed.
+      operationId: post_api_integrations_whatsapp_v1_absence_cases_caseToken_replacement_options
+      x-endpoint-permission: POST /absence-cases/{caseToken}/replacement-options
+  /api/integrations/whatsapp/v1/patients/identify:
+    post:
+      tags:
+        - Complementos de integração
+      summary: Inicia identificação espontânea por CPF sem revelar existência ou dados do cadastro
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - cpf
+              properties:
+                cpf:
+                  type: string
+                  description: CPF válido informado pelo paciente. Não usar telefone como identidade única.
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  context:
+                    type: string
+                    example: '{{patient_context}}'
+                  needsBirthDate:
+                    const: true
+                  expiresInSeconds:
+                    const: 900
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 409 conflito; 410 contexto expirado; 429 limite; 502/503 leitura/escrita
+            incompleta. Não transformar falha em sucesso ou lista vazia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        Exige permissão própria do usuário API. Contexto temporário vinculado à conta e à unidade, sem acesso
+        administrativo. Cinco falhas de nascimento por CPF bloqueiam por 15 minutos; limite adicional de 30 requisições
+        por minuto por conta. Dados e contexto ficam somente em memória; após expirar, reinicie a identificação. Não
+        usar contexto da avaliação nesta jornada.
+      operationId: post_api_integrations_whatsapp_v1_patients_identify
+      x-endpoint-permission: POST /patients/identify
+  /api/integrations/whatsapp/v1/patients/birth-date:
+    post:
+      tags:
+        - Complementos de integração
+      summary: Valida nascimento antes de disponibilizar o histórico do paciente
+      parameters:
+        - name: X-Patient-Context
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Contexto opaco de 15 minutos, vinculado ao usuário API que iniciou a identificação. Não é X-Booking-Context.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - birthDate
+              properties:
+                birthDate:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  verified:
+                    const: true
+                  patient:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 409 conflito; 410 contexto expirado; 429 limite; 502/503 leitura/escrita
+            incompleta. Não transformar falha em sucesso ou lista vazia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        Exige permissão própria do usuário API. Contexto temporário vinculado à conta e à unidade, sem acesso
+        administrativo. Cinco falhas de nascimento por CPF bloqueiam por 15 minutos; limite adicional de 30 requisições
+        por minuto por conta. Dados e contexto ficam somente em memória; após expirar, reinicie a identificação. Não
+        usar contexto da avaliação nesta jornada.
+      operationId: post_api_integrations_whatsapp_v1_patients_birth_date
+      x-endpoint-permission: POST /patients/birth-date
+  /api/integrations/whatsapp/v1/patients/appointments:
+    get:
+      tags:
+        - Complementos de integração
+      summary: Consulta o histórico completo após validar CPF e nascimento
+      parameters:
+        - name: X-Patient-Context
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Contexto opaco de 15 minutos, vinculado ao usuário API que iniciou a identificação. Não é X-Booking-Context.
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  patientId:
+                    type: string
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PatientHistoryItem'
+                  fetchedAt:
+                    type: string
+                  complete:
+                    const: true
+        default:
+          description: >-
+            400/422 validação; 401/403 acesso; 409 conflito; 410 contexto expirado; 429 limite; 502/503 leitura/escrita
+            incompleta. Não transformar falha em sucesso ou lista vazia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        Exige permissão própria do usuário API. Contexto temporário vinculado à conta e à unidade, sem acesso
+        administrativo. Cinco falhas de nascimento por CPF bloqueiam por 15 minutos; limite adicional de 30 requisições
+        por minuto por conta. Dados e contexto ficam somente em memória; após expirar, reinicie a identificação. Não
+        usar contexto da avaliação nesta jornada.
+      operationId: get_api_integrations_whatsapp_v1_patients_appointments
+      x-endpoint-permission: GET /patients/appointments
+  /api/integrations/whatsapp/v1/absence-cases/{caseToken}/contact-events:
+    post:
+      tags:
+        - Complementos de integração
+      summary: Retorno da Omnvye sobre envio, entrega, leitura, falha ou resposta do paciente
+      parameters:
+        - name: caseToken
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AbsenceContactEvent'
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  caseToken:
+                    type: string
+                  event:
+                    type: string
+                  occurredAt:
+                    type: string
+                  repeated:
+                    type: boolean
+        default:
+          description: >-
+            401/403 acesso; 404 caso/aviso de outra unidade; 409 conflito ou aviso ainda não encaminhado; 422 evento
+            inválido; 429 limite; 503 indisponibilidade.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        Conta API e concessão exata obrigatórias. SENT registra o envio real e inicia a contagem do prazo configurado,
+        usando o primeiro envio. DELIVERED/READ/FAILED acrescentam recibos, sem inventar envio ou decisão. RESPONSE
+        exige choice e aceita text opcional; registra a decisão no fluxo existente e atualiza a auditoria. Somente
+        RESPONSE recebe choice/text. Mesma externalEventId com o mesmo conteúdo é idempotente; reuso diferente retorna
+        409. Resposta antiga não substitui resposta mais recente registrada pelo retorno. Os endpoints /contact e
+        /response continuam compatíveis. Não registrar a mesma resposta duas vezes por caminhos diferentes. Nunca
+        associar casos por telefone.
+      x-endpoint-permission: POST /absence-cases/{caseToken}/contact-events
+      operationId: post_absence_cases_caseToken_contact_events
+  /api/integrations/whatsapp/v1/patient-notifications/{eventId}/status:
+    post:
+      tags:
+        - Complementos de integração
+      summary: Retorno do envio da mensagem final de interrupção solicitada pela Realmed
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - externalEventId
+                - event
+                - occurredAt
+              properties:
+                externalEventId:
+                  type: string
+                  maxLength: 160
+                event:
+                  type: string
+                  enum:
+                    - SENT
+                    - DELIVERED
+                    - READ
+                    - FAILED
+                occurredAt:
+                  type: string
+                  format: date-time
+                  description: Data real do evento, com fuso, sem instante futuro.
+                messageId:
+                  type: string
+                  maxLength: 160
+                errorCode:
+                  type: string
+                  maxLength: 120
+              additionalProperties: false
+      responses:
+        '200':
+          description: Resposta da operação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  eventId:
+                    type: string
+                  status:
+                    type: string
+                  repeated:
+                    type: boolean
+                  acceptedAt:
+                    type:
+                      - string
+                      - 'null'
+                  sentAt:
+                    type:
+                      - string
+                      - 'null'
+                  deliveredAt:
+                    type:
+                      - string
+                      - 'null'
+                  readAt:
+                    type:
+                      - string
+                      - 'null'
+                  errorCode:
+                    type:
+                      - string
+                      - 'null'
+        default:
+          description: >-
+            401/403 acesso; 404 caso/aviso de outra unidade; 409 conflito ou aviso ainda não encaminhado; 422 evento
+            inválido; 429 limite; 503 indisponibilidade.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: >-
+        eventId da URL é o identificador enviado no webhook Realmed→Omnvye. externalEventId é único para cada recibo do
+        parceiro. Antes do encaminhamento, retorna 409. Conta API precisa da concessão explícita deste endpoint.
+        Repetição idêntica recupera recibo; eventos atrasados não rebaixam READ para SENT. HTTP 2xx do webhook significa
+        ACCEPTED, não comprova envio/entrega. Recibos não criam mensagens nem cancelam agendas.
+      x-endpoint-permission: POST /patient-notifications/{eventId}/status
+      operationId: post_patient_notifications_eventId_status
+x-review-date: '2026-11-27'
+x-realmed-outbound-webhook:
+  purpose: Aviso final após interrupção confirmada pela equipe na Auditoria da Recepção
+  method: POST
+  url: Configurada pelo administrador após fornecimento pela Omnvye
+  headers:
+    Content-Type: application/json
+    Idempotency-Key: eventId estável
+    X-Realmed-Event-Id: eventId
+    X-Realmed-Timestamp: Unix em segundos
+    X-Realmed-Signature: sha256=HMAC-SHA256(chave, timestamp + ponto + bytes UTF-8 do corpo)
+  body:
+    eventId: UUID
+    type: TREATMENT_INTERRUPTED
+    version: 1
+    patientId: ID Stenci
+    bundleId: ID da série
+    caseToken: Token do caso
+    reason: NO_RESPONSE_AFTER_CONTACT ou PATIENT_STOPPED
+    phone: Telefone atual conferido no Stenci
+    message: Texto aprovado na proposta
+    appointmentIds:
+      - IDs dos horários cancelados
+  response: >-
+    2xx confirma recebimento durável; parceiro deduplica pelo eventId e envia os recibos no endpoint de retorno.
+    Repetições preservam eventId e corpo. Não seguir redirects.
+webhooks:
+  treatmentInterrupted:
+    post:
+      operationId: realmedTreatmentInterrupted
+      summary: Realmed solicita envio do aviso final à URL HTTPS informada pela Omnvye
+      security:
+        - RealmedWebhookSignature: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Realmed-Event-Id
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Realmed-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TreatmentInterruptedWebhook'
+      responses:
+        '200':
+          description: Recebimento durável ou repetição idêntica reconhecida.
+        '202':
+          description: Pedido persistido e aceito; parceiro deduplica pelo eventId. Não comprova entrega ao paciente.

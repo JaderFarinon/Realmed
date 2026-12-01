@@ -130,9 +130,9 @@
           <label
             >Data da autorização<MaskedDateInput
               v-model="form.authorization_date"
-              :aria-invalid="!!dateError"
+              :aria-invalid="!checkingDateSetting && !!dateError"
           /></label>
-          <p v-if="dateError" role="alert" class="text-error-700">{{ dateError }}</p>
+          <p v-if="dateError && !checkingDateSetting" role="alert" class="text-error-700">{{ dateError }}</p>
           <label>Validade<MaskedDateInput v-model="form.expiration_date" /></label>
           <label v-if="!bulkMode && target !== 'DENIED'"
             ><FieldLabel :required="target === 'AUTHORIZED'">Quantidade autorizada</FieldLabel
@@ -181,7 +181,7 @@
           type="submit"
           form="guide-authorization-form"
           class="btn-primary"
-          :disabled="busy || !canEdit || closed"
+          :disabled="busy || checkingDateSetting || !canEdit || closed"
         >
           Confirmar alteração
         </button></template
@@ -268,6 +268,10 @@ const allChecked = computed(
     eligibleBulk.value.every((i) => checkedTypes.value.includes(i.document_type)),
 )
 const form = reactive<any>({})
+const validateDateOrder = ref(true)
+const checkingDateSetting = ref(false)
+let dateSettingRequest = 0
+onBeforeUnmount(() => { dateSettingRequest++ })
 const dateError = computed(() => {
   if (!finals.includes(target.value)) return ''
   const min = bulkMode.value
@@ -276,7 +280,7 @@ const dateError = computed(() => {
         .sort()
         .reverse()[0]
     : selectedGuide.value?.requested_at || props.process.authorization_min_date || ''
-  if (form.authorization_date && min && form.authorization_date < min)
+  if (validateDateOrder.value && form.authorization_date && min && form.authorization_date < min)
     return 'Data da autorização não pode anteceder o processo ou o pedido de liberação.'
   if (
     form.expiration_date &&
@@ -416,6 +420,7 @@ async function load() {
   try {
     const result = (await api.get(`/guide-processes/${props.process.id}/authorization-guides`)).data
     if (!Array.isArray(result.items)) throw Error()
+    validateDateOrder.value = result.validate_authorization_date_order !== false
     const type = selectedGuide.value?.document_type
     items.value = result.items
     checkedTypes.value = checkedTypes.value.filter((t) =>
@@ -436,6 +441,19 @@ watch(
     if (!busy.value && !formOpen.value) load()
   },
 )
+watch([formOpen, target], async ([open, status]) => {
+  const request = ++dateSettingRequest
+  checkingDateSetting.value = open && finals.includes(status)
+  if (!checkingDateSetting.value) return
+  try {
+    const { data } = await api.get(`/guide-processes/${props.process.id}/authorization-guides`)
+    if (request === dateSettingRequest) validateDateOrder.value = data.validate_authorization_date_order !== false
+  } catch (cause: any) {
+    if (request === dateSettingRequest) formError.value = cause.response?.data?.error || 'Não foi possível atualizar a regra de datas da liberação.'
+  } finally {
+    if (request === dateSettingRequest) checkingDateSetting.value = false
+  }
+})
 function choose(status: string, edit = false) {
   if (
     !selectedGuide.value ||
@@ -492,6 +510,7 @@ function close() {
 async function save() {
   if (
     busy.value ||
+    checkingDateSetting.value ||
     props.closed ||
     !props.canEdit ||
     (!bulkMode.value && !selectedGuide.value) ||

@@ -101,12 +101,25 @@
           @updated="preparationUpdated"
           @stage-updated="stageUpdated"
         >
+          <template #reception-attachments>
+            <section v-if="intakeDocuments.length" class="mt-4 border-t border-gray-200 pt-3" aria-labelledby="intake-documents-title">
+              <h3 id="intake-documents-title" class="font-semibold">Anexos do cadastro</h3>
+              <ul class="mt-2 divide-y divide-gray-200">
+                <li v-for="doc in intakeDocuments" :key="doc.id" class="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span class="min-w-0 break-all">{{ doc.original_name }}</span>
+                  <TableActionToolbar label="Ações do anexo" :actions="[{
+                    icon: 'eye', label: 'Abrir ' + doc.original_name, onClick: () => download(doc.id),
+                  }]" />
+                </li>
+              </ul>
+            </section>
+          </template>
           <template #documents>
             <h3 id="treatment-documents" class="scroll-mt-4">Documentos para liberação</h3>
             <p class="mb-4 rounded-xl bg-blue-50 p-4" role="status">
               {{
-                process.continuation_of_id
-                  ? 'Continuidade: organize a nova guia. Não é necessária outra avaliação.'
+                isContinuation
+                  ? 'A avaliação e a guia de consulta foram dispensadas neste ciclo de continuação.'
                   : evaluation?.status === 'COMPLETED'
                   ? 'Avaliação concluída — Central de Guias: revisar os dados e organizar a documentação.'
                   : 'Aguardando avaliação fisioterapêutica e definição da agenda.'
@@ -114,10 +127,11 @@
             </p>
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p class="font-semibold">
+                <p v-if="requiredTypes.length" class="font-semibold">
                   Documentação: {{ requiredPresent }}/{{ requiredTypes.length }} obrigatórios
                   completos
                 </p>
+                <p v-else class="font-semibold">Sem guias obrigatórias neste ciclo</p>
                 <p v-if="missingLabels.length" class="mt-1 text-sm text-error-700">
                   Falta: {{ missingLabels.join(', ') }}
                 </p>
@@ -150,7 +164,9 @@
                 <p class="mb-1 text-xs text-gray-500">
                   <input v-if="generatable.includes(type)" v-model="selectedGuideTypes" :value="type" type="checkbox" class="float-right h-5 w-5" :disabled="!canEditDocuments || codeReviewOpen" :aria-label="'Selecionar ' + documentTypeLabels[type] + ' para guia unificada'" />
                   {{
-                    requiredTypes.includes(type)
+                    isContinuation && type === 'CONSULTATION_GUIDE'
+                      ? 'Dispensada na continuação'
+                      : requiredTypes.includes(type)
                       ? 'Obrigatória'
                       : 'Opcional — não impede o andamento'
                   }}
@@ -165,18 +181,20 @@
                   ><span
                     class="text-xs font-semibold"
                     :class="
-                      docs(type).length
+                      presentDocs(type).length
                         ? 'text-success-700'
                         : requiredTypes.includes(type)
                           ? 'text-error-700'
                           : 'text-gray-500'
                     "
                     >{{
-                      docs(type).length
+                      presentDocs(type).length
                         ? '✓ Presente'
-                        : requiredTypes.includes(type)
-                          ? '○ Pendente'
-                          : 'Opcional'
+                        : docs(type).length
+                          ? 'Precisa substituir'
+                          : requiredTypes.includes(type)
+                            ? '○ Pendente'
+                            : 'Opcional'
                     }}</span
                   >
                 </div>
@@ -194,10 +212,8 @@
                   </p>
                   <TableActionToolbar class="mt-2" :label="'Ações de ' + doc.original_name" :actions="[
                     { icon: 'eye', label: 'Visualizar ' + doc.original_name, onClick: () => download(doc.id) },
-                    ...(doc.document_role === 'RECEIVED' && canEditDocuments ? [
-                      { icon: 'check', label: 'Marcar documento como adequado', onClick: () => markUsable(doc.id, true) },
-                      { icon: 'edit', label: 'Marcar documento como necessita ajuste', onClick: () => markUsable(doc.id, false) },
-                      ...(generatable.includes(type) ? [{ icon: 'scan', label: 'Ler original e ajustar códigos', disabled: !selectedTemplates[type], onClick: () => openCodeReview(type, doc.id) }] : []),
+                    ...(doc.document_role === 'RECEIVED' && canEditDocuments && generatable.includes(type) ? [
+                      { icon: 'scan', label: 'Ler original e ajustar códigos', disabled: !selectedTemplates[type], onClick: () => openCodeReview(type, doc.id) },
                     ] : []),
                     ...(canDeleteDocuments ? [{ icon: 'delete', label: 'Remover ' + doc.original_name, variant: 'danger' as const, onClick: () => removeDocument(doc.id) }] : []),
                   ]" />
@@ -265,16 +281,26 @@
           tabindex="0"
         >
           <PatientPortalAccess :key="`${process.id}:${process.patient_id}`" :process-id="process.id" :active="activeTreatmentTab === 'evaluation'" />
-          <p v-if="process.continuation_of_id" class="mb-4 rounded-lg bg-blue-50 p-3">Continuação em sequência: não é necessária uma nova avaliação. {{ evaluation ? `Avaliação inicial do tratamento #${process.treatment_root_id}, disponível somente para consulta.` : 'Não há ficha digital da avaliação inicial disponível neste tratamento.' }}</p>
+          <p v-if="isContinuation" class="mb-4 rounded-lg bg-blue-50 p-3">
+            <template v-if="process.legacy_continuation">
+              Continuação de tratamento anterior ao Realmed: não é necessária uma nova avaliação.
+              <template v-if="process.assessment_date"> Data da avaliação anterior: {{ date(process.assessment_date) }}.</template>
+              A ficha digital anterior não está disponível no sistema.
+            </template>
+            <template v-else>
+              Continuação em sequência: não é necessária uma nova avaliação.
+              {{ evaluation ? `Avaliação inicial do tratamento #${process.treatment_root_id}, disponível somente para consulta.` : 'Não há ficha digital da avaliação inicial disponível neste tratamento.' }}
+            </template>
+          </p>
           <PhysiotherapyEvaluation
-            v-if="!process.continuation_of_id || evaluation"
+            v-if="!isContinuation || evaluation"
             ref="evaluationCard"
             tabbed
             :active="activeTreatmentTab === 'evaluation'"
             :process="process"
             :evaluation="evaluation"
             :refreshed-patient="refreshedPatient"
-            :can-edit="canEdit && !process.continuation_of_id"
+            :can-edit="canEdit && !isContinuation"
             :initially-open="route.query.evaluate === '1'"
             @updated="evaluationUpdated"
             @executor-updated="executorUpdated"
@@ -416,6 +442,8 @@ import {
   historyLabels,
   labelFor,
   treatmentStatusLabels,
+  centralGuideTypes,
+  requiredGuideTypes,
 } from '@/utils/guideLabels'
 import { treatmentStatusLabel } from '@/utils/treatmentStatus'
 import TreatmentStageActions from '@/components/TreatmentStageActions.vue'
@@ -497,12 +525,13 @@ const route = useRoute(),
   evaluation = ref<any>(null),
   documentActionMessage = ref(''),
   documentActionError = ref(false)
+const isContinuation = computed(() => Boolean(process.value?.continuation_of_id || process.value?.legacy_continuation))
 
-const requiredTypes = computed(() => ['CONSULTATION_GUIDE', 'PHYSIOTHERAPY_GUIDE', 'ELECTROSTIMULATION']),
+const requiredTypes = computed(() => requiredGuideTypes(process.value?.required_guide_documents, isContinuation.value)),
   documentTypes = (
     Object.keys(documentTypeLabels) as Array<keyof typeof documentTypeLabels>
   ).filter((type) => !['PHYSIOTHERAPY_EVALUATION', 'PHYSIO_ASSESSMENT'].includes(type)),
-  generatable = ['CONSULTATION_GUIDE', 'PHYSIOTHERAPY_GUIDE', 'ELECTROSTIMULATION']
+  generatable = centralGuideTypes as readonly string[]
 const startingEdit = ref(false)
 const canEdit = computed(() => editingOwned.value && !startingEdit.value && canOperational('guide_processes', 'canEdit')),
   canAuthorize = computed(() => editingOwned.value && !startingEdit.value && canOperational('authorizations', 'canEdit'))
@@ -538,7 +567,7 @@ const { lock: editingLock, owned: editingOwned, busy: editLockBusy, error: editL
 const liveDraftNotice = ref('')
 const billingCard = ref<InstanceType<typeof GuideBilling>>()
 const activeTabLabel = computed(() => treatmentTabs.value.find(tab => tab.key === activeTreatmentTab.value)?.label || '')
-const mayEditActiveTab = computed(() => !(activeTreatmentTab.value === 'evaluation' && process.value?.continuation_of_id) && (canOperational(activeTreatmentTab.value === 'billing' ? 'guide_billing' : activeTreatmentTab.value === 'authorization' ? 'authorizations' : 'guide_processes','canEdit') ||
+const mayEditActiveTab = computed(() => !(activeTreatmentTab.value === 'evaluation' && isContinuation.value) && (canOperational(activeTreatmentTab.value === 'billing' ? 'guide_billing' : activeTreatmentTab.value === 'authorization' ? 'authorizations' : 'guide_processes','canEdit') ||
   (['central','documents'].includes(activeTreatmentTab.value) && canOperational('guide_processes','canDelete')) ||
   (activeTreatmentTab.value==='central' && canOperational('guide_processes','canCreate'))))
 function hasLocalDraft() { return Boolean(preparationCard.value?.hasDraft() || evaluationCard.value?.hasDraft()) }
@@ -584,14 +613,14 @@ const {connected:liveConnected} = useTreatmentLiveUpdates(async () => {
 })
 const treatmentTabs = computed(() => [
   { key: 'reception', label: 'Recepção', complete: stageClosed('reception') },
-  { key: 'evaluation', label: 'Avaliação', complete: Boolean(process.value?.continuation_of_id) || evaluation.value?.status === 'COMPLETED' },
+  { key: 'evaluation', label: 'Avaliação', complete: isContinuation.value || evaluation.value?.status === 'COMPLETED' },
   { key: 'central', label: 'Central de Guias', complete: stageClosed('central') },
   { key: 'authorization', label: 'Liberação', complete: stageClosed('authorization') },
   { key: 'billing', label: 'Faturamento', complete: billingComplete.value },
   { key: 'history', label: 'Histórico', complete: false },
 ].map((tab, _index, tabs) => {
   const prerequisites: Record<string,string[]> = {
-    reception: [], evaluation: process.value?.continuation_of_id ? [] : ['reception'], central: ['reception','evaluation'],
+    reception: [], evaluation: isContinuation.value ? [] : ['reception'], central: ['reception','evaluation'],
     authorization: ['reception','evaluation','central'],
     billing: ['reception','evaluation','central','authorization'], history: [],
   }
@@ -601,14 +630,16 @@ const treatmentTabs = computed(() => [
 const stageNotice = ref<{title:string;message:string;editable?:boolean} | null>(null)
 watch(stageNotice, notice => { if (notice) notify(notice.message, notice.title === 'Não foi possível editar' ? 'error' : notice.title === 'Aba em somente leitura' ? 'info' : 'warning') })
 const activeStageCompleted = computed(() => activeTreatmentTab.value === 'evaluation'
-  ? Boolean(process.value?.continuation_of_id) || evaluation.value?.status === 'COMPLETED'
+  ? isContinuation.value || evaluation.value?.status === 'COMPLETED'
   : activeTreatmentTab.value === 'billing' ? billingComplete.value : stageClosed(activeTreatmentTab.value))
 function explainReadonly() {
   if (activeTreatmentTab.value === 'history') return
   if (activeStageCompleted.value) {
-    stageNotice.value = { title:'Etapa finalizada', message: process.value?.continuation_of_id && activeTreatmentTab.value === 'evaluation'
-      ? 'Esta avaliação pertence ao tratamento original e está disponível apenas para consulta.'
-      : `A etapa ${activeTabLabel.value} já foi finalizada. Para alterar os campos, reabra a etapa primeiro. Se necessário, clique em Editar aba e depois em ${activeTreatmentTab.value === 'evaluation' ? 'Reabrir avaliação' : 'Reabrir etapa'}.`, editable: !process.value?.continuation_of_id || activeTreatmentTab.value !== 'evaluation' }
+    stageNotice.value = { title:'Etapa finalizada', message: isContinuation.value && activeTreatmentTab.value === 'evaluation'
+      ? process.value?.legacy_continuation
+        ? 'A avaliação anterior ocorreu antes do uso do Realmed e está dispensada nesta continuidade. Não há ficha digital para editar.'
+        : 'Esta avaliação pertence ao tratamento original e está disponível apenas para consulta.'
+      : `A etapa ${activeTabLabel.value} já foi finalizada. Para alterar os campos, reabra a etapa primeiro. Se necessário, clique em Editar aba e depois em ${activeTreatmentTab.value === 'evaluation' ? 'Reabrir avaliação' : 'Reabrir etapa'}.`, editable: !isContinuation.value || activeTreatmentTab.value !== 'evaluation' }
   } else if (editingLock.value.locked && !editingOwned.value) {
     stageNotice.value = editingLock.value.sameUser && !editingLock.value.recoverFrom
       ? {title:'Conferir reserva de edição',message:'Não foi possível confirmar a reserva desta janela. Clique em Conferir edição para consultar a situação atual. Seus dados não salvos continuam nesta tela.'}
@@ -685,8 +716,8 @@ const forwardingMissing = computed(() => {
   if (!process.value.requesting_doctor_id) missing.push('médico solicitante')
   if (!process.value.physiotherapist_id) missing.push('fisioterapeuta')
   if (!process.value.requested_sessions) missing.push('sessões')
-  if (process.value.document_status !== 'COMPLETE') missing.push('documentação obrigatória')
-  if (!process.value?.continuation_of_id && evaluation.value?.status !== 'COMPLETED') missing.push('avaliação concluída')
+  if (requiredTypes.value.some(type => !usableDocs(type).length)) missing.push('documentação obrigatória')
+  if (!isContinuation.value && evaluation.value?.status !== 'COMPLETED') missing.push('avaliação concluída')
   return missing
 })
 const forwardingFields: Record<string, string> = {
@@ -734,11 +765,24 @@ const usableDocs = (type: string) =>
   docs(type).filter(
     (d: any) => d.document_role === 'GENERATED' || d.is_usable === true || d.is_usable === 1,
   )
+const presentDocs = (type: string) => generatable.includes(type) ? usableDocs(type) : docs(type)
 const previousEvaluationDocs = computed(() =>
   (process.value?.documents || []).filter((doc: any) =>
     ['PHYSIO_ASSESSMENT', 'PHYSIOTHERAPY_EVALUATION'].includes(doc.document_type),
   ),
 )
+const intakeDocuments = computed(() => {
+  const ids = new Set<number>()
+  for (const item of process.value?.history || []) {
+    if (item.action !== 'DOCUMENT_RECEIVED') continue
+    try {
+      const metadata = typeof item.metadata === 'string' ? JSON.parse(item.metadata) : item.metadata
+      if (metadata?.intake === true) ids.add(Number(metadata.documentId))
+    } catch { /* Histórico anterior pode não ter metadados válidos. */ }
+  }
+  return (process.value?.documents || []).filter((doc: { id: number; document_type: string }) =>
+    doc.document_type === 'OTHER' && ids.has(Number(doc.id)))
+})
 const requiredPresent = computed(
     () => requiredTypes.value.filter((type) => usableDocs(type).length).length,
   ),
@@ -892,10 +936,6 @@ async function download(id: number) {
   const response = await api.get(`/documents/${id}/download`, { responseType: 'blob' })
   window.open(URL.createObjectURL(response.data), '_blank')
 }
-async function markUsable(id: number, is_usable: boolean) {
-  await api.patch(`/documents/${id}/usability`, { is_usable })
-  await load()
-}
 async function removeDocument(id: number) {
     if (!canDeleteDocuments.value) return
   if (window.confirm('Remover este documento? O processo poderá voltar para preparação.')) {
@@ -961,6 +1001,7 @@ async function upload(event: Event, type: string) {
 const router = useRouter()
 onMounted(async () => {
   await load()
+  if (route.query.authorization === '1') await selectTreatmentTab('authorization')
   if (route.query.evaluate === '1' && activeTreatmentTab.value === 'evaluation') {
     await nextTick()
     document

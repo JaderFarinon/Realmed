@@ -1,8 +1,8 @@
 # Faturamento por guia — 28/10/2026
 
-Requisitos — 10/11/2026: as três guias são obrigatórias e aplicáveis em todo ciclo, inclusive continuidade. Exigir na Central procedimento de consulta/avaliação, fisioterapia e eletroestimulação com quantidade positiva, além das três guias adequadas (geradas ou recebidas). Fila/indicadores/eligibilidade usam os requisitos atuais; não basta marcador antigo de conclusão. Não permitir marcar eletro como não aplicável. Continuidades dispensam nova avaliação clínica; a guia de consulta é conferida pelo fluxo já concluído da origem, sem cobrança automática. Preservar BILLED/DELIVERED e histórico anterior. Esta decisão substitui a regra de consulta/eletro opcionais. O helper centralRequirements e o SQL de contagem por tipo mantêm a interface/API/filas alinhadas.
+Requisitos — 01/12/2026. A Central exige procedimentos de fisioterapia e eletroestimulação com quantidade positiva. A consulta/avaliação pertence ao ciclo inicial, onde o procedimento também é obrigatório. Os documentos obrigatórios seguem o cadastro do convênio e precisam estar adequados. Em continuações, inclusive legadas, o procedimento e a guia de consulta ficam dispensados mesmo quando o convênio exige a guia. As filas verificam a documentação e os procedimentos atuais do ciclo.
 
-Exibição — 10/11/2026: ocultar na tabela guias não aplicáveis conforme o campo applicable da API, inclusive eletroestimulação ausente no ciclo e consulta de continuidade. Não confundir não aplicável com negada/inelegível: guias aplicáveis continuam visíveis com seus motivos de bloqueio. Preservar registros, arquivos, histórico e regras de elegibilidade.
+O faturamento da continuação lista as guias de fisioterapia e eletroestimulação. Se o ciclo já tiver uma cobrança de consulta registrada, a linha histórica permanece disponível em leitura. As guias aplicáveis continuam visíveis com seus motivos de bloqueio.
 
 ## Elegibilidade atual e reabertura de etapas — 09/11/2026
 

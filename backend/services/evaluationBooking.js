@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const TIME_ZONE = 'America/Sao_Paulo';
 const CONTRACT_MESSAGE = 'A confirmação online ainda não está disponível. Nenhum agendamento foi realizado. Entre em contato com a recepção.';
-const DEFAULT_CONFIG = Object.freeze({ enabled: false, useInstitutionalConnection: false, horizonDays: 30, scheduleIds: [], serviceId: '', insuranceKeys: [], cardRequiredKeys: [], expiryRequiredKeys: [], address: '', contact: '', revision: 0 });
+const DEFAULT_CONFIG = Object.freeze({ enabled: false, useInstitutionalConnection: false, horizonDays: 30, scheduleIds: [], serviceId: '', insuranceKeys: [], cardRequiredKeys: [], expiryRequiredKeys: [], address: '', unitAddresses: {}, contact: '', revision: 0 });
 const fail = (message, status = 422, code = 'BOOKING_INVALID_INPUT') => Object.assign(new Error(message), { status, code, bookingSafe: true });
 const digits = value => String(value || '').replace(/\D/g, '');
 const clean = (value, max = 180) => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, max) : '';
@@ -28,23 +28,41 @@ function checkDate(date, config, now = Date.now()) {
 }
 function normalizeConfig(input) {
   const list = value => Array.isArray(value) ? [...new Set(value.map(v => clean(v, 130)).filter(Boolean))] : [];
-  const result = { enabled: input?.enabled === true, useInstitutionalConnection: input?.useInstitutionalConnection === true, horizonDays: Number(input?.horizonDays), scheduleIds: list(input?.scheduleIds), serviceId: clean(input?.serviceId, 80), insuranceKeys: list(input?.insuranceKeys), cardRequiredKeys: list(input?.cardRequiredKeys), expiryRequiredKeys: list(input?.expiryRequiredKeys), address: clean(input?.address, 250), contact: clean(input?.contact, 160) };
+  const addresses = input?.unitAddresses;
+  if (addresses != null && (typeof addresses !== 'object' || Array.isArray(addresses) || Object.keys(addresses).length > 3 || Object.entries(addresses).some(([id,value]) => !/^[a-f0-9]{24,32}$/i.test(id) || typeof value !== 'string' || value.length > 500))) throw fail('Revise os endereços das unidades.');
+  const result = { enabled: input?.enabled === true, useInstitutionalConnection: input?.useInstitutionalConnection === true, horizonDays: Number(input?.horizonDays), scheduleIds: list(input?.scheduleIds), serviceId: clean(input?.serviceId, 80), insuranceKeys: list(input?.insuranceKeys), cardRequiredKeys: list(input?.cardRequiredKeys), expiryRequiredKeys: list(input?.expiryRequiredKeys), address: clean(input?.address, 250), unitAddresses: Object.fromEntries(Object.entries(addresses || {}).map(([id,value]) => [id,clean(value,500)])), contact: clean(input?.contact, 160) };
   if (!Number.isInteger(result.horizonDays) || result.horizonDays < 1 || result.horizonDays > 90) throw fail('O período deve estar entre 1 e 90 dias.');
   if (result.scheduleIds.length > 10 || result.insuranceKeys.length > 300) throw fail('Seleção de agendas ou convênios excedida.');
   if (result.cardRequiredKeys.some(k => !result.insuranceKeys.includes(k)) || result.expiryRequiredKeys.some(k => !result.cardRequiredKeys.includes(k))) throw fail('Revise as exigências de carteirinha e validade dos convênios selecionados.');
-  // This flag enables reads only. Address/contact belong to the future confirmed receipt.
+  // The public confirmation stays blocked; partner writes validate the complete configuration separately.
   if (result.enabled && (!result.scheduleIds.length || !result.serviceId || !result.insuranceKeys.length)) throw fail('Selecione as agendas, o serviço e os convênios antes de habilitar as consultas.');
   return result;
 }
 function validateSelection(config, options) {
-  if (config.scheduleIds.some(id => !options.schedules.some(s => s.id === id))) throw fail('Uma agenda selecionada está inativa ou fora da Realmed Matriz.');
+  if (config.scheduleIds.some(id => !options.schedules.some(s => s.id === id))) throw fail('Uma agenda selecionada está inativa ou fora das unidades Realmed.');
   const service = options.services.find(s => s.id === config.serviceId);
   if (config.serviceId && (!service || config.scheduleIds.some(id => !service.scheduleIds.includes(id)))) throw fail('O serviço precisa estar disponível em todas as agendas selecionadas.');
   if (config.insuranceKeys.some(key => !options.insurances.some(p => p.key === key && config.scheduleIds.some(id => p.scheduleIds.includes(id)) && service?.insuranceIds.includes(p.insuranceId)))) throw fail('Um convênio/plano não atende ao serviço e às agendas selecionadas.');
 }
 function configuredInsurances(config, options) {
   const service = options.services.find(s => s.id === config.serviceId);
-  return options.insurances.filter(p => config.insuranceKeys.includes(p.key) && service?.insuranceIds.includes(p.insuranceId) && p.scheduleIds.some(id => config.scheduleIds.includes(id))).map(p => ({ key: p.key, insuranceName: p.insuranceName, planName: p.planName, cardRequired: config.cardRequiredKeys.includes(p.key), expiryRequired: config.expiryRequiredKeys.includes(p.key) }));
+  return options.insurances.filter(p => config.insuranceKeys.includes(p.key) && service?.insuranceIds.includes(p.insuranceId) && p.scheduleIds.some(id => config.scheduleIds.includes(id))).map(p => ({ key: p.key, insuranceName: p.insuranceName, planName: p.planName, cardRequired: config.cardRequiredKeys.includes(p.key), expiryRequired: config.expiryRequiredKeys.includes(p.key), placeIds:[...new Set(options.schedules.filter(s=>config.scheduleIds.includes(s.id)&&p.scheduleIds.includes(s.id)).map(s=>s.placeId||'legacy-matriz'))] }));
+}
+function bookingLocations(config, options) {
+  const locations = new Map();
+  for (const schedule of options.schedules.filter(s => config.scheduleIds.includes(s.id))) {
+    const placeId = schedule.placeId || 'legacy-matriz', name = schedule.placeName || 'Realmed Matriz';
+    const address = clean(config.unitAddresses?.[placeId],500) || (name.toLowerCase() === 'realmed matriz' ? clean(config.address,250) : '');
+    if (!locations.has(placeId)) locations.set(placeId,{placeId,name,address,scheduleIds:[]});
+    locations.get(placeId).scheduleIds.push(schedule.id);
+  }
+  return [...locations.values()];
+}
+function scopeLocation(config, options, placeId) {
+  const locations = bookingLocations(config,options);
+  const location = placeId ? locations.find(x => x.placeId === placeId) : locations.length === 1 ? locations[0] : null;
+  if (!location) throw fail('Selecione uma unidade habilitada para avaliação.',422,'BOOKING_LOCATION_REQUIRED');
+  return {...config,scheduleIds:location.scheduleIds,placeId:location.placeId,unit:location.name,address:location.address};
 }
 function normalizeDetails(input, context, config, options, now = Date.now()) {
   const patient = context.patient;
@@ -59,7 +77,9 @@ function normalizeDetails(input, context, config, options, now = Date.now()) {
   const cardNumber = clean(input?.cardNumber, 80), cardExpiry = input?.cardExpiry ? dateOnly(input.cardExpiry) : '';
   if (insurance.cardRequired && !cardNumber) throw fail('Informe o número da carteirinha.');
   if ((insurance.expiryRequired || input?.cardExpiry) && (!cardExpiry || cardExpiry < today(now))) throw fail('Informe uma validade de carteirinha vigente.');
-  return { name, birthDate, phone, insuranceKey: insurance.key, cardNumber, cardExpiry: cardExpiry || '' };
+  const location = scopeLocation(config,options,input?.placeId);
+  if (!configuredInsurances(location,options).some(x => x.key === insurance.key)) throw fail('O convênio/plano não está disponível na unidade escolhida.',422,'BOOKING_LOCATION_INSURANCE_INVALID');
+  return { name, birthDate, phone, insuranceKey: insurance.key, cardNumber, cardExpiry: cardExpiry || '', placeId:location.placeId };
 }
 // The captured /calendar contract uses local clinic timestamps (YYYY-MM-DDTHH:mm).
 // Explicit offsets remain supported; never let the server's operating-system zone interpret them.
@@ -87,6 +107,8 @@ function makeGrid({ date, config, options, calendars, insuranceKey, now = Date.n
       if (rows.some(row => !Number.isFinite(row.start) || !Number.isFinite(row.end) || row.end <= row.start)) return false;
       const overlaps = rows.filter(row => row.start < end && row.end > start);
       if (!overlaps.length || overlaps.some(row => row.scheduleId !== id || row.status !== 'available' || row.occupied || row.isSlot !== false || !Array.isArray(row.planIds) || !row.planIds.includes(insurance.planId))) return false;
+      // Advertise only positions that the writer can actually confirm.
+      if (overlaps.length !== 1 || overlaps[0].start !== start || overlaps[0].end !== end) return false;
       let coveredUntil = start;
       for (const row of overlaps.sort((a, b) => a.start - b.start)) {
         if (row.start > coveredUntil) return false;
@@ -107,4 +129,4 @@ function createContexts({ now = Date.now, max = 1000, ttlMs = 30 * 60000 } = {})
     async run(token, operation) { const item = this.get(token); if (item.busy) throw fail('Aguarde a consulta em andamento.', 409, 'BOOKING_BUSY'); item.busy = true; try { const result = await operation(item); this.get(token); return result; } finally { item.busy = false; } },
   };
 }
-module.exports = { TIME_ZONE, CONTRACT_MESSAGE, DEFAULT_CONFIG, fail, digits, clean, validCpf, dateOnly, today, dateBounds, normalizeConfig, validateSelection, configuredInsurances, normalizeDetails, makeGrid, createContexts };
+module.exports = { TIME_ZONE, CONTRACT_MESSAGE, DEFAULT_CONFIG, fail, digits, clean, validCpf, dateOnly, today, dateBounds, normalizeConfig, validateSelection, configuredInsurances, bookingLocations, scopeLocation, normalizeDetails, makeGrid, createContexts, timestamp };

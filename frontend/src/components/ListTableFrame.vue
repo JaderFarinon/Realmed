@@ -28,6 +28,7 @@ const props = withDefaults(
     bounded?: boolean
     embedded?: boolean
     measureRows?: boolean
+    layoutKey?: string
     loading?: boolean
   }>(),
   { pageSize: 10, rowHeight: 48, bounded: false, measureRows: true },
@@ -41,7 +42,7 @@ function toggleFilters(event: Event) {
 }
 let observer: ResizeObserver | undefined,
   frame = 0
-let measuredWidth = 0, largestRow = 0, largestHeader = 0, disposed = false
+let measuredWidth = 0, measuredLayout = '', largestRow = 0, largestHeader = 0, disposed = false
 function measure() {
   if (disposed) return
   cancelAnimationFrame(frame)
@@ -54,7 +55,9 @@ function updateCapacity() {
   if (!el || props.loading) return
   const desktop =
     props.bounded && !filtersOpen.value && window.matchMedia('(min-width:768px) and (min-height:480px)').matches
-  if (Math.abs(el.clientWidth - measuredWidth) >= 1) {
+  const layout = `${props.layoutKey ?? ''}:${window.matchMedia('(max-height:760px)').matches}`
+  if (layout !== measuredLayout || Math.abs(el.clientWidth - measuredWidth) >= 1) {
+    measuredLayout = layout
     measuredWidth = el.clientWidth
     largestRow = largestHeader = 0
   }
@@ -64,7 +67,7 @@ function updateCapacity() {
         .filter(row => !row.querySelector('.list-empty'))
         .map(row => row.getBoundingClientRect().height)
     : []
-  // Retain the largest measurements at this width: dropping a tall last row
+  // Retain the largest measurements within the same layout and width: dropping a tall last row
   // from a page must not grow the next page and bring that same row back forever.
   if (measuredRows.length) {
     largestRow = Math.max(largestRow, ...measuredRows)

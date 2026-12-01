@@ -1,4 +1,5 @@
-require('dotenv').config({ override: true });
+// Honor the same explicit environment file as db.js (including isolated verification databases).
+require('dotenv').config({ ...(process.env.DOTENV_CONFIG_PATH ? { path: require('node:path').resolve(process.env.DOTENV_CONFIG_PATH) } : {}), override: true });
 
 const requiredEnvVars = ['DB_HOST', 'DB_USER', 'DB_PASS', 'DB_NAME', 'DB_PORT'];
 

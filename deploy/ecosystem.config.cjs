@@ -9,6 +9,6 @@ module.exports = {
     out_file: '/qyvia/realmed/logs/api-out.log',
     error_file: '/qyvia/realmed/logs/api-error.log',
     time: true,
-    max_memory_restart: '384M',
+    max_memory_restart: '640M',
   }],
 }

@@ -4,23 +4,65 @@
       <div>
         <h2>Evolução fisioterapêutica</h2>
         <p v-if="progress">Sessão {{ progress.current }}/{{ progress.total }} · Agenda Stenci</p>
+        <p v-else-if="clinical && treatments.length > 1">Numeração da agenda sem vínculo com o tratamento.</p>
         <p v-else>Numeração da sessão não informada pelo Stenci.</p>
       </div>
-      <button class="btn-secondary" type="button" :disabled="busy" @click="refresh">Conferir no Stenci</button>
+      <button class="btn-secondary" type="button" :disabled="busy || loading" @click="refresh()">Conferir no Stenci</button>
+    </div>
+    <div v-if="treatments.length" class="max-w-xl">
+      <label for="clinical-treatment" class="block text-sm font-medium">Tratamento da evolução</label>
+      <select id="clinical-treatment" v-model="selection" class="input mt-1" :disabled="busy || loading" @change="selectTreatment">
+        <option value="" disabled>Selecione o tratamento</option>
+        <option v-for="treatment in treatments" :key="treatment.id" :value="String(treatment.id)">
+          {{ treatmentLabel(treatment) }}
+        </option>
+      </select>
     </div>
     <p v-if="loading" role="status">Conferindo atendimento…</p>
     <div v-if="loadError" class="clinical-context"><p>{{ loadError }}</p></div>
-    <template v-if="clinical">
+    <section v-if="bodyFocus && !loading" class="mt-4 max-w-3xl" aria-labelledby="clinical-body-map-heading">
+      <h3 id="clinical-body-map-heading" class="font-semibold">Mapa corporal da avaliação</h3>
+      <p v-if="bodyFocus.requiresPoint" class="mb-3 text-sm">Selecione um ponto ainda disponível para registrar outra evolução.</p>
+      <p v-else-if="bodyFocus.points.length && !finished" class="mb-3 text-sm">Toque em um ponto para evoluir sobre ele. Sem seleção, a evolução abrange todos os pontos.</p>
+      <p v-else-if="!bodyFocus.points.length" class="mb-3 text-sm">Sem pontos registrados na avaliação. A evolução é geral.</p>
+      <div class="mt-2 grid gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <EvaluationDrawing :model-value="bodyFocus.points" :point-selection="{ selectedKey: bodyPoint }"
+          :disabled="busy" @select-point="selectPoint" />
+        <div class="space-y-3">
+          <p v-if="bodyFocus.points.length" class="text-sm font-medium">
+            {{ bodyFocus.label || (bodyFocus.requiresPoint ? 'Nenhum ponto selecionado' : 'Evolução geral') }}
+          </p>
+          <button v-if="bodyPoint && bodyFocus.canChooseGeneral && !bodyFocus.completed.length" type="button"
+            class="btn-secondary" :disabled="busy" @click="selectPoint('')">Limpar seleção</button>
+          <ul v-if="bodyFocus.points.length" class="space-y-1 text-sm" aria-label="Pontos da avaliação">
+            <li v-for="point in bodyFocus.points" :key="point.key">
+              <button type="button" class="btn-secondary w-full text-left" :disabled="busy || point.covered"
+                :aria-pressed="bodyPoint === point.key" @click="selectPoint(point.key)">
+                {{ point.label }}{{ point.covered ? ' — Evoluído' : '' }}
+              </button>
+            </li>
+          </ul>
+          <div v-if="otherBodyNotes.length" class="space-y-1">
+            <p class="text-sm font-medium">Evoluções concluídas</p>
+            <button v-for="note in otherBodyNotes" :key="note.key" type="button" class="btn-secondary w-full text-left"
+              :disabled="busy" @click="selectPoint(note.key)">{{ note.key ? 'Consultar ' + note.label : 'Consultar evolução geral' }}</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <p v-if="clinical?.processId === null && !loading" class="clinical-context">Selecione o tratamento que deseja evoluir.</p>
+    <template v-else-if="clinical && !loading && !bodyFocus?.requiresPoint">
       <div class="clinical-context">
-        <strong>{{ finished ? 'Evolução finalizada no Stenci' : 'Rascunho temporário · ainda não enviado' }}</strong>
-        <p v-if="finished">Este registro é somente leitura. O Stenci não permite editar uma evolução finalizada; um atendimento posterior cria uma nova evolução.</p>
-        <p v-else>Responda por toque, revise o texto e finalize. O envio usa a conta compartilhada, mas a assinatura identifica o fisioterapeuta autenticado pelo nome, CREFITO e UF.</p>
+        <strong>{{ finished ? 'Evolução finalizada no Stenci' : editable ? 'Rascunho temporário · ainda não enviado' : 'Evolução indisponível para preenchimento' }}</strong>
+        <p v-if="finished && finishedText">Este registro é somente leitura.</p>
+        <p v-else-if="editable">Responda por toque, revise o texto e finalize a evolução deste tratamento.</p>
+        <p v-else-if="!finished">Confira o estado do prontuário no Stenci ou selecione outro tratamento.</p>
       </div>
       <div v-if="progress?.final" class="clinical-context final-session">
         <strong>Última sessão prevista · {{ progress.current }}/{{ progress.total }}</strong>
         <p>A última etapa registra a reavaliação do ciclo. A numeração não determina alta automaticamente.</p>
       </div>
-      <fieldset v-if="!finished" :disabled="busy" class="evolution-wizard">
+      <fieldset v-if="editable" :disabled="busy" class="evolution-wizard">
         <nav class="wizard-progress" aria-label="Etapas da evolução">
           <button v-for="(item,index) in steps" :key="item.id" type="button" :class="{active:step===index,complete:stepComplete(index)}" :aria-current="step===index?'step':undefined" :disabled="index>step&&!stepComplete(index-1)" @click="goToStep(index)">
             <span>{{ index+1 }}</span><small>{{ item.shortTitle }}</small>
@@ -53,8 +95,8 @@
           <div class="review-navigation"><button type="button" class="btn-secondary" @click="previousStep">Voltar às perguntas</button><button type="button" class="btn-secondary" :disabled="busy" @click="generate">Gerar novamente</button><button type="button" class="btn-primary" :disabled="busy||!text.trim()||staleText" @click="reviewOpen=true">Conferir prévia</button></div>
         </section>
       </fieldset>
-      <article v-else class="finished-evolution"><pre>{{ finishedText }}</pre></article>
-      <div v-if="!finished" class="clinical-actions"><button type="button" class="btn-secondary" disabled>Salvar rascunho no Stenci</button><button type="button" class="btn-primary" :disabled="busy||!clinical.writeEnabled||!reviewStep||!text.trim()||staleText" @click="reviewOpen=true">Finalizar atendimento</button></div>
+      <article v-else-if="finished" class="finished-evolution"><pre v-if="finishedText">{{ finishedText }}</pre><p v-else>Confira se há uma evolução registrada no prontuário do Stenci.</p></article>
+      <div v-if="editable" class="clinical-actions"><button type="button" class="btn-secondary" disabled>Salvar rascunho no Stenci</button><button type="button" class="btn-primary" :disabled="busy||!clinical.writeEnabled||!reviewStep||!text.trim()||staleText" @click="reviewOpen=true">{{ bodyFocus?.points.length ? 'Finalizar evolução' : 'Finalizar atendimento' }}</button></div>
     </template>
     <ListDetailDialog :open="reviewOpen" title="Finalizar evolução no Stenci?" wide dialog-class="physio-clinical-dialog" @close="reviewOpen=false">
       <p>Depois de finalizada, esta evolução ficará somente para consulta. Confira o texto e a assinatura do fisioterapeuta.</p><pre class="clinical-preview">{{ text }}
@@ -69,22 +111,51 @@ import {computed,nextTick,onBeforeUnmount,ref,watch} from 'vue'
 import {usePhysioAccess} from '@/composables/usePhysioAccess'
 import {notify} from '@/composables/useNotifications'
 import ListDetailDialog from '@/components/ListDetailDialog.vue'
-import type {PhysioAppointment} from '@/utils/physioAgenda'
+import EvaluationDrawing from '@/components/EvaluationDrawing.vue'
+import {physioDate, type PhysioAppointment, type PhysioEvolutionDraft} from '@/utils/physioAgenda'
+import {treatmentStatusLabels} from '@/utils/guideLabels'
 type Answers=Record<string,string>
-type Clinical={progress:PhysioAppointment['session_progress'];appointmentStatus:string;writeEnabled:boolean;professional:{name:string;crefito:string;state:string};evolution?:{state:string;recordId:string|null;snapshot?:{text:string}|null}|null}
-type EvolutionDraft={text:string;answers:Answers;dirty:boolean;generatedAnswers?:string;signature?:string}
+type Treatment={id:number;guide_number?:number;assessment_date?:string;medical_diagnosis?:string;cid?:string;treatment_status?:keyof typeof treatmentStatusLabels;evolution_state:string|null}
+type BodyPoint={key:string;number:number;kind:string;x:number;y:number;label:string;covered:boolean}
+type BodyFocus={key:string;label:string|null;points:BodyPoint[];requiresPoint:boolean;canChooseGeneral:boolean;completed:{key:string;label:string}[]}
+type Clinical={progress:PhysioAppointment['session_progress'];appointmentStatus:string;writeEnabled:boolean;previewEnabled?:boolean;processId?:number|null;treatments?:Treatment[];bodyFocus?:BodyFocus|null;professional:{name:string;crefito:string;state:string};evolution?:{state:string;recordId:string|null;snapshot?:{text:string}|null}|null}
 type AnswerOption={label:string;value:string;set?:Record<string,string>}
 type Question={key:string;prompt:string;options:AnswerOption[]}
 type WizardStep={id:string;title:string;shortTitle:string;questions:Question[]}
 const {api}=usePhysioAccess()
-const props=defineProps<{appointment:PhysioAppointment;date:string;active:boolean;draft:EvolutionDraft|null}>(),emit=defineEmits<{draft:[EvolutionDraft];status:[string]}>()
+const props=defineProps<{appointment:PhysioAppointment;date:string;active:boolean;drafts:Record<string,PhysioEvolutionDraft>;selectedProcessId:number|null;selectedBodyPoint:string}>()
+const emit=defineEmits<{draft:[string,PhysioEvolutionDraft];select:[number|null,string];status:[string]}>()
 const emptyAnswers=()=>Object.fromEntries(['arrival','painBefore','painAfter','findings','procedures','response','events','guidance','plan','comparison','goals','limitations','outcome'].map(key=>[key,'']))
-const answers=ref<Answers>({...emptyAnswers(),...props.draft?.answers}),text=ref(props.draft?.text||''),clinical=ref<Clinical|null>(null),loading=ref(false),busy=ref(false),loadError=ref(''),reviewOpen=ref(false),generatedAnswers=ref(props.draft?.generatedAnswers||''),signature=ref(props.draft?.signature||''),step=ref(0)
-const submittedText=ref(''),finished=computed(()=>clinical.value?.evolution?.state==='FINISHED'),finishedText=computed(()=>clinical.value?.evolution?.snapshot?.text||submittedText.value),dirty=computed(()=>!finished.value&&Boolean(text.value||Object.values(answers.value).some(Boolean))),staleText=computed(()=>JSON.stringify(answers.value)!==generatedAnswers.value),progress=computed(()=>clinical.value?clinical.value.progress:props.appointment.session_progress)
+const answers=ref<Answers>(emptyAnswers()),text=ref(''),clinical=ref<Clinical|null>(null),loading=ref(false),busy=ref(false),loadError=ref(''),reviewOpen=ref(false),generatedAnswers=ref(''),signature=ref(''),step=ref(0)
+const processId=ref<number|null>(props.selectedProcessId),selection=ref('')
+const bodyPoint=ref(props.selectedBodyPoint)
+const bodyFocus=computed(()=>clinical.value?.bodyFocus)
+const otherBodyNotes=computed(()=>bodyFocus.value?.completed.filter(note=>note.key!==bodyPoint.value)||[])
+const draftKey=(id:number,point:string)=>`${id}:${point}`
+const treatments=computed(()=>clinical.value?.treatments||[])
+const finished=computed(()=>clinical.value?.evolution?.state==='FINISHED'||(clinical.value?.appointmentStatus==='finished'&&!treatments.value.length&&!clinical.value?.writeEnabled))
+const editable=computed(()=>!finished.value&&Boolean(clinical.value?.previewEnabled??(clinical.value&&!finished.value)))
+const finishedText=computed(()=>clinical.value?.evolution?.snapshot?.text||'')
+const dirty=computed(()=>!finished.value&&Boolean(text.value||Object.values(answers.value).some(Boolean)))
+const staleText=computed(()=>JSON.stringify(answers.value)!==generatedAnswers.value)
+const progress=computed(()=>clinical.value?clinical.value.progress:props.appointment.session_progress)
+function treatmentLabel(treatment:Treatment) {
+  const name=treatment.id? `Tratamento #${treatment.id}` : 'Evolução sem tratamento vinculado'
+  const diagnosis=treatment.medical_diagnosis||treatment.cid
+  const state=treatment.evolution_state==='FINISHED'?'Evolução finalizada':treatment.evolution_state==='PARTIAL'?'Evoluções por ponto':treatment.evolution_state?'Evolução pendente':null
+  const status=treatment.treatment_status?treatmentStatusLabels[treatment.treatment_status]:null
+  return [name,treatment.guide_number?`Guia ${treatment.guide_number}`:null,treatment.assessment_date?physioDate(treatment.assessment_date):null,diagnosis,status,state].filter(Boolean).join(' · ')
+}
 const painOptions:AnswerOption[]=[...Array.from({length:11},(_,value)=>({label:`${value}/10`,value:String(value)})),{label:'Não avaliada',value:'not_assessed'}]
 const baseSteps:WizardStep[]=[
  {id:'condition',shortTitle:'Estado atual',title:'Como o paciente se apresenta hoje?',questions:[
-  {key:'arrival',prompt:'Qual é a principal mudança ou queixa desde a última sessão?',options:[{label:'Refere melhora',value:'Paciente refere melhora desde a última sessão.'},{label:'Quadro estável',value:'Paciente refere quadro estável, sem mudança relevante desde a última sessão.'},{label:'Refere piora',value:'Paciente refere piora dos sintomas ou da função desde a última sessão.'},{label:'Apresenta nova queixa',value:'Paciente apresenta nova queixa ou mudança relevante, a ser detalhada na revisão final.'}]},
+  {key:'arrival',prompt:'Qual é a principal mudança ou queixa desde a última sessão?',options:[
+   {label:'Refere melhora',value:'Paciente refere melhora desde a última sessão.'},
+   {label:'Quadro estável',value:'Paciente refere quadro estável, sem mudança relevante desde a última sessão.'},
+   {label:'Refere piora',value:'Paciente refere piora dos sintomas ou da função desde a última sessão.'},
+   {label:'Apresenta nova queixa',value:'Paciente apresenta nova queixa ou mudança relevante, a ser detalhada na revisão final.'},
+   {label:'Primeira sessão',value:'Primeira sessão de fisioterapia, sem sessão anterior para comparação.'},
+  ]},
   {key:'findings',prompt:'O que mais se destaca no desempenho funcional observado?',options:[{label:'Evolução funcional favorável',value:'Observada evolução funcional favorável em relação à sessão anterior.'},{label:'Desempenho funcional estável',value:'Desempenho funcional observado permanece estável.'},{label:'Limitação ainda evidente',value:'Permanece limitação funcional evidente durante as atividades avaliadas.'},{label:'Piora funcional observada',value:'Observada piora funcional em relação à sessão anterior.'},{label:'Não avaliado hoje',value:'Desempenho funcional específico não avaliado nesta sessão.'}]},
   {key:'painBefore',prompt:'Qual era a intensidade da dor antes do atendimento?',options:painOptions},
  ]},
@@ -115,11 +186,130 @@ function previousStep(){clearTimeout(advanceTimer);step.value=Math.max(0,reviewS
 async function advance(){clearTimeout(advanceTimer);if(!stepComplete(step.value))return;if(step.value<steps.value.length-1){step.value++;return}if(await generate())step.value=steps.value.length}
 function endpoint(action=''){return `/physio/agenda/${encodeURIComponent(props.appointment.id)}/clinical${action?'/'+action:''}`}
 function report(error:any){const message=error.response?.data?.error||'Não foi possível conferir o atendimento. Seu texto permanece na tela.';loadError.value=message;notify(message,error.response?.status===409?'warning':'error')}
-async function refresh(){if(loading.value||busy.value)return;loading.value=true;loadError.value='';try{const result=(await api.get<Clinical>(endpoint(),{params:{date:props.date},signal:controller.signal})).data;if(!alive)return;if(clinical.value&&JSON.stringify(result.progress)!==JSON.stringify(clinical.value.progress))generatedAnswers.value='';clinical.value=result;emit('status',result.appointmentStatus)}catch(error:any){if(error.code!=='ERR_CANCELED')report(error)}finally{loading.value=false}}
-async function generate(){if(busy.value)return false;busy.value=true;loadError.value='';try{const snapshot=JSON.stringify(answers.value);const result=(await api.post(endpoint('preview'),{answers:answers.value,expectedProgress:JSON.stringify(progress.value||null)},{params:{date:props.date},signal:controller.signal})).data;if(!alive)return false;text.value=result.text;signature.value=result.signedText.slice(result.text.length).trim();generatedAnswers.value=snapshot;notify('Texto preparado para revisão. Ainda não enviado ao Stenci.','info');return true}catch(error:any){if(error.code!=='ERR_CANCELED')report(error);if(error.response?.data?.code==='PHYSIO_SESSION_PROGRESS_CHANGED'){generatedAnswers.value='';busy.value=false;await refresh()}return false}finally{busy.value=false}}
-async function finish(){if(busy.value||!clinical.value?.writeEnabled||finished.value||!text.value.trim()||staleText.value)return;busy.value=true;loadError.value='';try{const result=(await api.post(endpoint('finish'),{text:text.value,expectedProgress:JSON.stringify(progress.value||null)},{params:{date:props.date},signal:controller.signal})).data;if(!alive)return;submittedText.value=[text.value.trim(),signature.value].filter(Boolean).join('\n\n');clinical.value.evolution={state:'FINISHED',recordId:result.recordId,snapshot:{text:submittedText.value}};clinical.value.appointmentStatus=result.appointmentStatus||'finished';reviewOpen.value=false;emit('status',clinical.value.appointmentStatus);emit('draft',{text:'',answers:emptyAnswers(),dirty:false});notify('Evolução finalizada no Stenci e liberada para consulta.','success')}catch(error:any){if(error.code!=='ERR_CANCELED')report(error)}finally{busy.value=false}}
+function saveDraft() {
+  if(!alive||processId.value===null)return
+  emit('draft',draftKey(processId.value,bodyPoint.value),{text:text.value,answers:{...answers.value},dirty:dirty.value,
+    generatedAnswers:generatedAnswers.value,signature:signature.value,step:step.value})
+}
+async function selectTreatment() {
+  clearTimeout(advanceTimer)
+  saveDraft()
+  await refresh(Number(selection.value),'')
+}
+async function selectPoint(key:string) {
+  clearTimeout(advanceTimer)
+  saveDraft()
+  await refresh(processId.value,key)
+}
+async function refresh(selectionId=processId.value,pointKey=bodyPoint.value) {
+  if(loading.value||busy.value)return
+  loading.value=true
+  loadError.value=''
+  let reloadTreatments=false
+  let reloadMap=false
+  try{
+    const {data:result}=await api.get<Clinical>(endpoint(),{params:{date:props.date,processId:selectionId,bodyPointKey:pointKey},signal:controller.signal})
+    if(!alive)return
+    const selected=result.processId===undefined?0:result.processId
+    const selectedPoint=result.bodyFocus?.key||''
+    const changing=!clinical.value||processId.value!==selected||bodyPoint.value!==selectedPoint
+    const progressChanged=!changing&&JSON.stringify(result.progress)!==JSON.stringify(clinical.value?.progress)
+    clinical.value=result
+    processId.value=selected
+    bodyPoint.value=selectedPoint
+    emit('select',selected,selectedPoint)
+    if(changing){
+      const draft=selected===null?undefined:props.drafts[draftKey(selected,selectedPoint)]
+      answers.value={...emptyAnswers(),...draft?.answers}
+      text.value=draft?.text||''
+      signature.value=draft?.signature||''
+      generatedAnswers.value=draft?.generatedAnswers||''
+      step.value=Math.min(draft?.step||0,steps.value.length)
+      reviewOpen.value=false
+    }
+    if(progressChanged)generatedAnswers.value=''
+    emit('status',result.appointmentStatus)
+  }catch(error:any){
+    if(error.code!=='ERR_CANCELED'){
+      reloadTreatments=selectionId!==null&&error.response?.data?.code==='PHYSIO_TREATMENT_UNAVAILABLE'
+      reloadMap=Boolean(pointKey&&error.response?.data?.code==='PHYSIO_BODY_POINT_UNAVAILABLE')
+      if(!reloadTreatments)report(error)
+    }
+  }finally{
+    selection.value=processId.value===null?'':String(processId.value)
+    loading.value=false
+  }
+  if(reloadTreatments&&alive)await refresh(null,'')
+  else if(reloadMap&&alive)await refresh(selectionId,'')
+}
+const reloadBodyFocusCodes=['PHYSIO_BODY_POINT_UNAVAILABLE','PHYSIO_BODY_POINT_REQUIRED','PHYSIO_BODY_SCOPE_COVERED','PHYSIO_EVOLUTION_IMMUTABLE']
+async function generate() {
+  if(busy.value||loading.value||processId.value===null||!editable.value)return false
+  busy.value=true
+  loadError.value=''
+  try{
+    const snapshot=JSON.stringify(answers.value)
+    const {data:result}=await api.post(endpoint('preview'),{
+      answers:answers.value,expectedProgress:JSON.stringify(progress.value||null),processId:processId.value,bodyPointKey:bodyPoint.value,
+    },{params:{date:props.date},signal:controller.signal})
+    if(!alive)return false
+    text.value=result.text
+    signature.value=result.signedText.slice(result.text.length).trim()
+    generatedAnswers.value=snapshot
+    notify('Texto preparado para revisão. Ainda não enviado ao Stenci.','info')
+    return true
+  }catch(error:any){
+    if(error.code!=='ERR_CANCELED')report(error)
+    if(['PHYSIO_SESSION_PROGRESS_CHANGED',...reloadBodyFocusCodes].includes(error.response?.data?.code)){
+      generatedAnswers.value=''
+      busy.value=false
+      await refresh()
+    }
+    return false
+  }finally{busy.value=false}
+}
+async function finish() {
+  const selected=processId.value
+  const point=bodyPoint.value
+  if(busy.value||loading.value||selected===null||!clinical.value?.writeEnabled||finished.value||!text.value.trim()||staleText.value)return
+  busy.value=true
+  loadError.value=''
+  try{
+    const result=(await api.post(endpoint('finish'),{text:text.value,expectedProgress:JSON.stringify(progress.value||null),processId:selected,bodyPointKey:point},{params:{date:props.date},signal:controller.signal})).data
+    if(!alive)return
+    const submittedText=[text.value.trim(),signature.value].filter(Boolean).join('\n\n')
+    clinical.value.evolution={state:'FINISHED',recordId:result.recordId,snapshot:{text:submittedText}}
+    clinical.value.appointmentStatus=result.appointmentStatus||'finished'
+    clinical.value.writeEnabled=false
+    const focus=bodyFocus.value
+    if(focus){
+      for(const mark of focus.points)if(!point||mark.key===point)mark.covered=true
+      focus.completed.push({key:point,label:focus.label||'Evolução geral'})
+      focus.canChooseGeneral=!point
+    }
+    const treatment=treatments.value.find(item=>item.id===selected)
+    if(treatment)treatment.evolution_state=point?'PARTIAL':'FINISHED'
+    reviewOpen.value=false
+    text.value=''
+    answers.value=emptyAnswers()
+    generatedAnswers.value=''
+    signature.value=''
+    step.value=0
+    emit('status',clinical.value.appointmentStatus)
+    emit('draft',draftKey(selected,point),{text:'',answers:emptyAnswers(),dirty:false})
+    notify('Evolução finalizada no Stenci e liberada para consulta.','success')
+  }catch(error:any){
+    if(error.code!=='ERR_CANCELED')report(error)
+    if(reloadBodyFocusCodes.includes(error.response?.data?.code)){
+      reviewOpen.value=false
+      busy.value=false
+      await refresh()
+    }
+  }
+  finally{busy.value=false}
+}
 watch(()=>props.active,active=>{if(active&&!clinical.value&&!loading.value)void refresh()},{immediate:true})
-watch([text,answers,dirty,generatedAnswers,signature],()=>emit('draft',{text:text.value,answers:{...answers.value},dirty:dirty.value,generatedAnswers:generatedAnswers.value,signature:signature.value}),{deep:true})
+watch([text,answers,dirty,generatedAnswers,signature,step],saveDraft,{deep:true})
 onBeforeUnmount(()=>{alive=false;clearTimeout(advanceTimer);controller.abort()})
 </script>
 

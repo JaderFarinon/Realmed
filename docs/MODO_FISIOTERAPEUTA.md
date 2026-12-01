@@ -10,6 +10,31 @@ Validação: deploy/test-physio-shared-access.cjs e deploy/test-physio-evolution
 
 # Modo Fisioterapeuta
 
+## Liberação pela recepção
+
+A recepção marca o paciente como **Em Espera** no Stenci. Na janela permitida, tocar nesse card abre a confirmação **Iniciar atendimento?**. O aceite muda o agendamento para **Em Atendimento** e abre seu detalhe. O card **Em Atendimento** retoma o atendimento sem repetir o início. **Finalizado** abre somente para consulta. Os demais status ficam sem ação, inclusive por URL direta. **Atualizar agenda** relê a agenda quando a recepção registrar a chegada com a tela já aberta.
+
+Com **Dia inteiro**, o cartão de um atendimento iniciado oferece **Preparar evolução** mesmo depois do horário da sessão, no próprio dia. Nos finalizados, **Consultar evolução** abre a consulta do registro.
+
+Tocar em **Agendado** abre **Informar falta?**. Dentro da janela configurada, a gravação fica disponível somente após o término do horário e se o Stenci ainda indicar **Agendado**, sem chegada registrada. O fisio confirma no modal. A API valida agenda e paciente, escreve `missed`, confere o resultado e registra o usuário responsável. **Confirmado** segue aguardando liberação da recepção.
+
+A API de início usa o agendamento do paciente na agenda explicitamente vinculada, confere a janela e a situação no Stenci e envia somente `in_attendance` pelo contrato de atualização parcial do calendário. Uma leitura do agendamento confirma o resultado. O fisioterapeuta finaliza pela evolução. A visualização administrativa continua somente em consulta e prévia.
+
+A aba Produção e o resumo compartilhado usam apenas registros `finished` coletados do Stenci. A quantidade de sessões mantém a classificação existente de procedimentos. Após finalizar a evolução, o Realmed solicita nova coleta do dia. A agenda Stenci também passa a mostrar o status usado como base operacional para o repasse.
+
+## Restrição configurável para evolução — 23/11/2026
+
+Atualização de 26/11/2026: Configurações → Modo fisioterapeuta apresenta **Permitir evoluir paciente fora do horário**. Desmarcada salva `CURRENT_SESSION`, bloqueando abertura/evolução fora da sessão atual na agenda do tablet e na API. Marcada exibe as três janelas adicionais; ao habilitar pela primeira vez sugere Sem restrição, e alternar o controle preserva a seleção em memória. Nenhuma configuração existente é alterada ao abrir a tela. Reutiliza o mesmo endpoint, revisão, auditoria e validação clínica no servidor, sem nova permissão ou migration. Reconsultar/retornar à agenda carrega a regra salva; gravações sempre revalidam a regra atual.
+
+Configurações → Modo fisioterapeuta define a janela em que o fisioterapeuta pode abrir o atendimento e registrar a evolução. O padrão preservado é **Apenas do horário atual**, correspondente à sessão agrupada em andamento. As opções são:
+
+- **Apenas do horário atual:** somente a sessão em andamento, com início inclusivo e fim exclusivo.
+- **Horário atual e os colados nele:** sessão atual e as sessões imediatamente anterior/posterior quando seus limites se encostam, sem intervalo e na mesma agenda. Não percorre uma cadeia inteira de sessões consecutivas nem mistura agendas.
+- **Do dia:** todos os atendimentos da data atual segundo o relógio do servidor em America/Sao_Paulo.
+- **Sem restrição:** remove o limite de data/horário, mas continua exigindo o usuário ativo, o vínculo com o fisioterapeuta e a agenda explicitamente associada.
+
+A configuração é exclusiva de admin/masteradmin, persistida com revisão e auditoria. Interface e API usam a mesma regra; abrir o detalhe e todas as consultas/prévias/gravações clínicas revalidam a política no servidor. Alterar a regra durante um atendimento não autoriza uma gravação já fora da nova janela. Relógio ausente continua bloqueando as políticas dependentes de horário/data. A visualização administrativa mantém sua exceção de horário e continua somente leitura. Esta decisão substitui a abertura normal sempre fixa na sessão atual descrita abaixo; agrupamento, fuso, escopo de agenda e relógio do servidor permanecem os mesmos.
+
 ## Pacientes sem informações de contato — 19/11/2026
 
 O modo fisioterapeuta e sua visualização administrativa não expõem telefone, celular, e-mail, endereço, WhatsApp ou qualquer outro meio de contato do paciente. A restrição é aplicada na API antes da resposta, e não apenas ocultada na interface. Agenda, busca de pacientes e detalhe do atendimento mantêm somente identificação assistencial mínima, convênio, horários, serviços e histórico operacional necessário ao atendimento. Os contratos Stenci podem retornar dados adicionais, mas eles são descartados na projeção específica deste modo. Outros módulos administrativos com permissões próprias não são alterados.
@@ -54,9 +79,9 @@ Quarta aba Configurações, ao lado de Agenda, Pacientes e Produção. Ajustes n
 
 Formulário permite preparar ajuste pontual (uma data) ou definitivo (vigência e dias da semana), selecionando uma agenda vinculada e a ação Alterar horário, Adicionar horário ou Bloquear horário. Selecionar um horário preenche a referência, mantendo o aviso quando o fim é estimado. Validar períodos positivos de até 24 horas, passagem ao dia seguinte, ao menos um dia no definitivo, motivo e mudança efetiva ao alterar. A consulta de outra data não apaga o pedido em preparação.
 
-Revisar solicitação abre ListDetailDialog com agenda, tipo, período/vigência, horários e motivo. O usuário enviará o HAR do Stenci depois: Enviar solicitação permanece indisponível e a tela explica que a prévia não foi enviada nem salva. Nenhum endpoint de gravação inventado, pedido local persistido, notificação administrativa enviada ou agenda alterada. Conteúdo apenas em memória do componente, mantido ao alternar abas e descartado ao sair/recarregar; sem localStorage/sessionStorage. As configurações do rodízio e os atendimentos permanecem independentes.
+**Revisar solicitação** abre o modal com agenda, tipo, vigência, horários e motivo. **Enviar solicitação** grava o pedido no Realmed, registra a autoria e avisa os administradores no sino da barra superior. **Minhas solicitações** apresenta a situação dos últimos pedidos da própria conta. O servidor revalida o vínculo da agenda, aceita apenas hoje ou datas futuras para novos pedidos e evita duplicatas ao repetir o mesmo envio. A visão administrativa do tablet continua apenas para consulta.
 
-Validação: frontend/scripts/verify-physio-settings.cjs cobre os dois tipos de pedido, dias da semana, períodos inválidos e noturnos, adicionar/bloquear, seleção de agenda, prévia, estados vazios/erro, preservação entre abas, ausência de escrita/persistência e telas de tablet/celular.
+Pelo sino, um administrador ativo confere o pedido e seleciona **Autorizar ajuste**. Um bloqueio pontual futuro no mesmo dia usa o planejamento existente em **Recepção → Atendimento WhatsApp → Bloqueios de agenda**. Se houver pacientes, o plano registra os casos e os disponibiliza à API existente do parceiro. A execução do bloqueio depende da resolução dos casos e de nova conferência no Stenci. Um período livre segue para a tentativa de bloqueio após a autorização. Adição ou alteração de horários, bloqueio definitivo e período que cruza a meia-noite ficam autorizados para execução manual. A transferência automática entre profissionais com preservação da série continua sujeita ao contrato do Stenci. O pedido por si só não chama o Stenci e não dispara mensagem externa.
 
 ## Agenda agrupada e ficha do atendimento — 11/11/2026
 

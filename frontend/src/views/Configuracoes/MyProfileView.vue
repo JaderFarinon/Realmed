@@ -8,7 +8,8 @@
           <label>E-mail<input v-model="profile.email" class="input" type="email" autocomplete="email" maxlength="150" /></label>
           <label>Telefone<input v-model="profile.phone" class="input" type="tel" autocomplete="tel" maxlength="20" /></label>
           <div><span class="text-gray-500">Login</span><p class="mt-1 break-all">{{ authUser?.username || '—' }}</p></div>
-          <div><span class="text-gray-500">Perfil de acesso</span><p class="mt-1">{{ roleLabels[authUser?.role || ''] || 'Usuário' }}</p></div>
+          <div><span class="text-gray-500">Perfil de acesso</span><p class="mt-1">{{ authUser?.accountType === 'SUPPLIER' ? 'Fornecedor' : roleLabels[authUser?.role || ''] || 'Usuário' }}</p></div>
+          <div v-if="authUser?.accountType === 'SUPPLIER'"><span class="text-gray-500">Fornecedor associado</span><p class="mt-1">{{ authUser.supplierName || '—' }}</p></div>
           <div><span class="text-gray-500">Tipo de conta</span><p class="mt-1">{{ localAccount ? 'Realmed' : 'Stenci' }}</p></div>
         </fieldset>
         

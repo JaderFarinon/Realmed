@@ -18,7 +18,24 @@ test('central requires each procedure type and each usable document independentl
 });
 test('API central requirement assertion rejects missing types instead of inferring from documents',async()=>{
  let rows=procedures.slice(1);
- const db=table=>{const q={join:()=>q,where:()=>q,whereNull:()=>q,select:()=>Promise.resolve(rows),then:(resolve,reject)=>Promise.resolve(table==='guide_process_documents'?docs:rows).then(resolve,reject)};return q;};
- await assert.rejects(assertComplete(db,1),e=>e.status===422&&e.code==='CENTRAL_REQUIREMENTS_MISSING'&&e.missing.length===1);
- rows=procedures;await assertComplete(db,1);
+ const db=table=>{const q={join:()=>q,leftJoin:()=>q,where:()=>q,whereNull:()=>q,first:async()=>null,select:()=>Promise.resolve(rows),then:(resolve,reject)=>Promise.resolve(table==='guide_process_documents'?docs:rows).then(resolve,reject)};return q;};
+ await assert.rejects(assertComplete(db,{id:1}),e=>e.status===422&&e.code==='CENTRAL_REQUIREMENTS_MISSING'&&e.missing.length===1);
+ rows=procedures;await assertComplete(db,{id:1});
+});
+test('continuations waive the consultation procedure and require positive quantities for therapy',()=>{
+ const therapyDocs=docs.slice(1), required=therapyDocs.map(doc=>doc.document_type);
+ for (const process of [{continuation_of_id:10},{legacy_continuation:1}]) {
+  assert.deepEqual(missing(procedures.slice(1),therapyDocs,required,process),[]);
+  assert.deepEqual(missing(procedures,therapyDocs,required,process),[]);
+  assert.deepEqual(missing([{...procedures[1],requested_quantity:0},procedures[2]],therapyDocs,required,process),['Procedimento: Sessão de fisioterapia']);
+ }
+ assert.deepEqual(missing(procedures.slice(1),therapyDocs,required,{legacy_continuation:0}),['Procedimento: Consulta / avaliação']);
+});
+test('insurer requirements waive document types independently of the corresponding procedures',()=>{
+ const { requiredForProcess }=require('../services/guideWorkflow');
+ const required=requiredForProcess({require_electrostimulation_guide:0});
+ assert.deepEqual(missing(procedures,docs.slice(0,2),required),[]);
+ assert.deepEqual(missing(procedures.slice(0,2),docs.slice(0,2),required),['Procedimento: Eletroestimulação']);
+ const none=requiredForProcess({require_consultation_guide:false,require_physiotherapy_guide:false,require_electrostimulation_guide:false});
+ assert.deepEqual(missing(procedures,[],none),[]);
 });

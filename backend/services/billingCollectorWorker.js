@@ -11,12 +11,18 @@ const {
   collectDay,
 } = require("./billingAgendaCollection");
 const state = { running: false, lastError: null, pauseUntil: 0 };
+let collectorQueue = Promise.resolve();
+function serializeCollector(operation) {
+  const current = collectorQueue.then(operation, operation);
+  collectorQueue = current.catch(() => {});
+  return current;
+}
 function serviceBatch({
   configFactory = getStenciConfig,
   store = credentialsStore,
   serviceFactory,
 } = {}) {
-  return async (operations) => {
+  return async (operations) => serializeCollector(async () => {
     const credentials = store.readCredentials();
     try {
       const config = configFactory();
@@ -45,15 +51,28 @@ function serviceBatch({
             code: "COLLECTOR_IDENTITY_MISMATCH",
           });
         const results = [];
-        for (const operation of operations)
-          results.push(await service.billingRead(operation));
+        for (const operation of operations) {
+          if (operation.kind === "appointmentAudit") {
+            try { results.push(await service.appointmentAuditRead(operation)); }
+            catch (error) { results.push({ appointmentId: operation.appointmentId, events: null, errorCode: error.code || "STENCI_APPOINTMENT_AUDIT_FAILED" }); }
+          } else if (operation.kind === "patientAppointmentHistory") {
+            try { results.push(await service.patientAppointmentHistoryRead(operation)); }
+            catch (error) { results.push({ patientId: operation.patientId, items: null, errorCode: error.code || "STENCI_APPOINTMENT_HISTORY_FAILED" }); }
+          } else if (operation.kind === 'holidayPatient') {
+            try { results.push(await service.holidayPatientRead(operation)); }
+            catch (error) { results.push({patientId:operation.patientId,treatments:null,errorCode:error.code||'HOLIDAY_PATIENT_READ_FAILED'}); }
+          } else if (operation.kind === 'receptionAgendaDay') {
+            try { results.push(await service.receptionAgendaDay(operation.date)); }
+            catch (error) { results.push({ date: operation.date, items: null, errorCode: error.code || 'RECEPTION_STENCI_READ_INCOMPLETE' }); }
+          } else results.push(await service.billingRead(operation));
+        }
         return results;
       });
     } finally {
       credentials.username = "";
       credentials.password = "";
     }
-  };
+  });
 }
 async function tick(
   db,
@@ -94,7 +113,8 @@ async function tick(
     const start =
       process.env.STENCI_BILLING_COLLECTION_START ||
       (oldest?.first ? dateText(oldest.first) : today.slice(0, 7) + "-01");
-    await enqueueRange(db, branchId, start, today, now);
+    const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + 86400000).toISOString().slice(0,10);
+    await enqueueRange(db, branchId, start, tomorrow, now);
     // A crashed worker cannot leave a day permanently RUNNING. This branch lock proves no other worker owns it.
     await db("billing_collection_days")
       .where({ branch_id: branchId, status: "RUNNING" })
@@ -111,12 +131,12 @@ async function tick(
     );
     const completed = await db("billing_collection_days")
       .where({ branch_id: branchId, status: "COMPLETE" })
-      .whereBetween("service_date", [recent, today]);
+      .whereBetween("service_date", [recent, tomorrow]);
     for (const day of completed) {
       const date = dateText(day.service_date),
         last = new Date(day.last_success_at);
       if (
-        (date === today && now - last >= 3600000) ||
+        (date >= today && now - last >= 3600000) ||
         (date < today && hour >= 3 && localToday(last) < today)
       )
         await db("billing_collection_days")
@@ -136,8 +156,8 @@ async function tick(
       .whereIn("status", ["QUEUED", "FAILED"])
       .where((q) => q.whereNull("retry_at").orWhere("retry_at", "<=", now))
       .orderByRaw(
-        "CASE WHEN service_date > ? THEN 2 WHEN service_date >= ? THEN 0 ELSE 1 END",
-        [today, recent],
+        "CASE WHEN service_date = ? THEN 0 WHEN service_date > ? THEN 1 WHEN service_date >= ? THEN 2 ELSE 3 END",
+        [today, today, recent],
       )
       .orderBy("service_date", "desc")
       .limit(maxDays);
@@ -189,4 +209,4 @@ function startWorker(db) {
     clearTimeout(first);
   };
 }
-module.exports = { state, serviceBatch, tick, startWorker };
+module.exports = { state, serviceBatch, serializeCollector, tick, startWorker };

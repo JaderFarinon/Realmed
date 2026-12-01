@@ -9,17 +9,24 @@ const router = createRouter({
     { path: '/central-de-guias/tratamentos/:id/visao-paciente', component: () => import('@/views/Patients/PatientAccessRedirect.vue'), meta: { title: 'App do paciente', module: 'guide_processes' } },
     { path: '/agendar-avaliacao', component: () => import('@/views/Public/EvaluationBooking.vue'), meta: { public: true, title: 'Agendar avaliação' } },
     { path: '/configuracoes/agendamento-online', component: () => import('@/views/Configuracoes/EvaluationBookingSettings.vue'), meta: { admin: true, title: 'Agendamento online' } },
+    { path: '/configuracoes/modo-fisioterapeuta', component: () => import('@/views/Configuracoes/PhysioEvolutionSettings.vue'), meta: { admin: true, title: 'Restrição de evolução' } },
+    { path: '/configuracoes/gestao-de-tratamentos', component: () => import('@/views/Configuracoes/TreatmentSettings.vue'), meta: { admin: true, title: 'Gestão de Tratamentos' } },
+    { path: '/configuracoes/repasses', component: () => import('@/views/Configuracoes/FinancialTransferSettings.vue'), meta: { admin: true, title: 'Configuração de repasses' } },
+    { path: '/financeiro', redirect: '/financeiro/repasses' },
+    { path: '/financeiro/repasses', component: () => import('@/views/Financeiro/FinancialTransfers.vue'), meta: { title: 'Repasses', module: 'financial_transfers' } },
     { path: '/indicadores', redirect: '/indicadores/paineis' },
     { path: '/indicadores/paineis', component: () => import('@/views/Indicators/IndicatorPanels.vue'), meta: { title: 'Painéis de indicadores', module: 'indicator_panels' } },
     { path: '/indicadores/analise-critica', component: () => import('@/views/Indicators/CriticalAnalysis.vue'), meta: { title: 'Análise crítica', module: 'indicator_analysis' } },
-    { path: '/eventos', redirect: '/eventos/confraternizacao-2026' },
-    { path: '/eventos/confraternizacao-2026', component: () => import('@/views/Events/EventConfirmations.vue'), meta: { title: 'Confraternização 2026', module: 'events' } },
+    { path: '/eventos', component: () => import('@/views/Events/EventManagement.vue'), meta: { title: 'Gestão de eventos', module: 'events' } },
+    { path: '/eventos/confraternizacao-2026', redirect: '/eventos' },
     { path: '/atendimento-whatsapp', component: () => import('@/views/WhatsApp/WhatsAppAutomation.vue'), meta: { title: 'Atendimento WhatsApp', module: 'whatsapp_automation' } },
     { path: '/confraternizacao', component: () => import('@/views/Public/YearEndEvent.vue'), meta: { public: true, title: 'Confraternização de fim de ano' } },
     { path: '/', redirect: '/inicio' },
     { path: '/inicio', component: () => import('@/views/Configuracoes/MyProfileView.vue'), meta: { title: 'Realmed' } },
     { path: '/meu-perfil', component: () => import('@/views/Configuracoes/MyProfileView.vue'), meta: { title: 'Meu Perfil' } },
+    { path: '/fornecedor/pedidos', component: () => import('@/views/Supplier/SupplierPurchaseOrders.vue'), meta: { title: 'Pedidos do fornecedor', supplier: true } },
     { path: '/configuracoes', component: () => import('@/views/Configuracoes/SettingsView.vue'), meta: { title: 'Configurações', admin: true } },
+    { path: '/configuracoes/whatsapp', component: () => import('@/views/Configuracoes/WhatsAppSettings.vue'), meta: { title: 'Atendimento WhatsApp', admin: true } },
     {
       path: '/faturamento',
       redirect: (to) => ({ path: '/faturamento/dashboard', query: to.query, hash: to.hash }),
@@ -104,6 +111,8 @@ const router = createRouter({
       component: () => import('@/views/Dashboard.vue'),
       meta: { title: 'Dashboard da Central de Guias', module: 'guide_processes' },
     },
+    { path: '/central-de-guias/auditoria', component: () => import('@/views/Guides/TreatmentAudit.vue'), meta: { title: 'Auditoria de Tratamentos', module: 'guide_processes' } },
+    { path: '/recepcao/auditoria', component: () => import('@/views/Reception/AgendaAudit.vue'), meta: { title: 'Auditoria da Agenda', module: 'reception_audit' } },
     {
       path: '/usuarios',
       component: () => import('@/views/Configuracoes/UsuariosView.vue'),
@@ -190,7 +199,13 @@ router.beforeEach(async (to) => {
   try {
     const user = await useAuthUser().loadUser()
     if (!user) return '/login'
+    if (user.accountType === 'API') return to.path === '/sem-permissao' ? true : '/sem-permissao'
     if (to.path === '/inicio') return userHome(user)
+    if (user.accountType === 'SUPPLIER') {
+      if (to.meta.supplier || ['/meu-perfil', '/sem-permissao'].includes(to.path)) return true
+      return '/sem-permissao'
+    }
+    if (to.meta.supplier) return '/sem-permissao'
     if (to.meta.admin && !['masteradmin', 'admin'].includes(user.role)) return '/sem-permissao'
     const module = String(
       to.meta.module ||

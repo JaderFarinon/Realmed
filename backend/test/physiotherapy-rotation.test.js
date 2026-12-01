@@ -2,6 +2,7 @@ const test = require("node:test"),
   assert = require("node:assert/strict");
 const {
   normalize,
+  mergeClosedPeriods,
   blocks,
   rank,
   matrixSchedules,
@@ -43,6 +44,15 @@ test("all sessions are enumerated across all weekdays, not just first week", () 
   assert.equal(r.sessions.at(-1).date, "2026-11-13");
   assert.throws(() => normalize({ ...r, total: 0 }));
   assert.throws(() => normalize({ ...r, startDate: "2026-02-30" }));
+});
+test('keeps the session total across a year-end closure and resumes on the first open chosen weekday', () => {
+  const closed = mergeClosedPeriods([
+    { startDate: '2026-12-18', endDate: '2026-12-31' },
+    { startDate: '2026-12-30', endDate: '2027-01-03' },
+  ]);
+  const criteria = { startDate: '2026-12-16', total: 4, days: [day(), day('WEDNESDAY'), day('FRIDAY')] };
+  assert.deepEqual(normalize(criteria, closed).sessions.map(s => s.date), ['2026-12-16','2027-01-04','2027-01-06','2027-01-08']);
+  assert.equal(normalize({ ...criteria, startDate: '2026-12-18' }, closed).sessions[0].date, '2027-01-04');
 });
 test("six one-minute rows form one session, duplicates do not add capacity", () => {
   const rows = slots("2026-11-02", "08:00", 4);
@@ -154,6 +164,74 @@ test("availability reads every date, strips patient information and rejects part
       scheduleIds: [id],
     }),
   );
+});
+
+test("finds the earliest later start with the whole series on one agenda and reuses observed dates", async () => {
+  const request = { startDate: "2030-11-04", total: 3, days: [day()] };
+  const scheduleIds = agendas.map(agenda => agenda.schedule_id);
+  const calls = [];
+  const client = {
+    assertAuthenticated() {},
+    async request(path, { query }) {
+      if (path === "/v1/schedules") return { items: scheduleIds.map(id => ({
+        id, name: "Fisioterapia", place: { id: "m", name: "Realmed Matriz" },
+      })) };
+      const { scheduleId, date } = query;
+      calls.push(`${scheduleId}:${date}`);
+      const free = scheduleId === scheduleIds[0]
+        ? date === "2030-11-11" || date >= "2030-11-25"
+        : date === "2030-11-04" || date === "2030-11-18";
+      return { items: slots(date, "14:00", free ? 1 : 0) };
+    },
+  };
+  const result = await rotationRead(client, { kind: "availability", request, scheduleIds, findNextStart: true });
+  assert.equal(result.nextStartDate, "2030-11-25");
+  assert.equal(result.checkedThrough, result.nextStartDate);
+  assert.equal(Object.keys(result.snapshots).length, 6, "Fallback data stays separate from the original draw");
+  assert.equal(rank(normalize(request), agendas, result.snapshots).length, 0);
+  assert.equal(calls.length, 12);
+  assert.equal(new Set(calls).size, calls.length, "Each agenda and date is read once");
+
+  calls.length = 0;
+  const available = await rotationRead(client, {
+    kind: "availability", request: { ...request, startDate: "2030-11-25" }, scheduleIds, findNextStart: true,
+  });
+  assert.equal(available.nextStartDate, null);
+  assert.equal(calls.length, 6, "A successful original draw only reads its own dates");
+});
+
+test("the next start stops at the verified horizon and a failed calendar read is still an error", async () => {
+  const id = agendas[0].schedule_id;
+  const request = { startDate: "2030-11-04", total: 1, days: [day()] };
+  let partial = false;
+  const client = {
+    assertAuthenticated() {},
+    async request(path, { query }) {
+      if (path === "/v1/schedules") return { items: [{ id, name: "Fisio", place: { id: "m", name: "Realmed Matriz" } }] };
+      return { items: [], hasMore: partial && query.date !== request.startDate };
+    },
+  };
+  const options = { kind: "availability", request, scheduleIds: [id], findNextStart: true };
+  const exhausted = await rotationRead(client, options);
+  assert.equal(exhausted.nextStartDate, null);
+  assert.equal(exhausted.checkedThrough, "2031-01-27");
+  partial = true;
+  await assert.rejects(rotationRead(client, options), { status: 502 });
+});
+
+test('reads no closed days during initial and alternate series searches', async () => {
+  const id = agendas[0].schedule_id, reads = [];
+  const result = await rotationRead({
+    assertAuthenticated() {},
+    async request(path, { query }) {
+      if (path === '/v1/schedules') return { items: [{ id, name: 'Fisio', place: { id: 'm', name: 'Realmed Matriz' } }] };
+      reads.push(query.date);
+      return { items: slots(query.date, '14:00', query.date === '2030-11-04' ? 0 : 1) };
+    },
+  }, { kind: 'availability', request: {startDate: '2030-11-04', total: 3, days: [day()]}, scheduleIds:[id],
+    findNextStart: true, closedPeriods: [{startDate: '2030-11-11', endDate: '2030-11-18'}] });
+  assert.deepEqual(reads, ['2030-11-04','2030-11-25','2030-12-02','2030-12-09']);
+  assert.equal(result.nextStartDate, '2030-11-25');
 });
 
 test("live rotation reads use temporary login/logout every time and do not publish failed logout results", async () => {

@@ -1,0 +1,17 @@
+# Central de documentação Realmed
+
+Referência visual: central `/docs` do projeto ConectaMed fornecido pelo usuário, consultada somente em leitura. Conteúdo, marca, contas, permissões e servidor continuam exclusivos da Realmed. Endereço: https://realmed.qyvia.com.br/docs/.
+
+Índice com dois materiais: API WhatsApp (guia com menu lateral, OpenAPI, coleção Postman) e fluxos WhatsApp (orientação e arquivo editável separado). Guias mantêm URLs anteriores; oferecem Todas as documentações e Sair. Login e índice responsivos seguem o estilo de referência. Documentação fixa da API não incorpora fluxograma. Nenhuma etapa/endpoint ConectaMed foi copiado para os contratos Realmed.
+
+Arquivos em backend/integration-docs, servidos exclusivamente por backend/routes/integrationDocs.js. Não deixar cópias em frontend/public/docs ou frontend/dist/docs. deploy/build-whatsapp-api-guide.cjs escreve o guia/coleção e atualiza o índice via build-docs-index.cjs. build-whatsapp-handoff.cjs mantém OpenAPI no mesmo diretório protegido. O contrato de APIs continua na versão vigente; essa alteração não altera os seus métodos ou permissões.
+
+Login próprio aceita somente conta LOCAL ativa do tipo API com role user. Consulta a tabela users, valida bcrypt com limite de 72 bytes como o login existente e compartilha o mesmo limitador de tentativas de /api/auth/login. Não consulta/autentica Stenci, não cria JWT administrativo, não modifica credenciais/permissões e não habilita módulos internos. Login de documentação é auditado sem senha ou cookie.
+
+Sessão opaca aleatória de 256 bits, expiração fixa de uma hora; servidor guarda somente hash do token, ID e impressão da versão da credencial. Cookie de produção __Secure-realmed_docs, host-only, Path=/docs, HttpOnly, Secure, SameSite=Lax. Sem localStorage, JWT de API ou senha no cliente. Revalidação de tipo/status/perfil/senha em cada GET/HEAD e download; saída remove sessão/cookie; reinício invalida sessões. API sem endpoints concedidos pode ler a documentação, sem obter permissão operacional por isso.
+
+Allowlist explícita dos seis arquivos; sem navegação de diretórios, path traversal ou redirecionamento externo. POST login/logout exige Origin da mesma origem e rejeita cross-site. Cache-Control private,no-store; X-Robots-Tag noindex; CSP com hashes dos scripts locais, sem rede externa/frame/eventos inline. Impressão e Copiar usam o script autorizado; logins/credenciais não entram nos materiais.
+
+Nginx da aplicação Realmed: /docs exato redireciona 308 a /docs/; prefixo /docs/ encaminha ao backend 3013. Blocos de outros sistemas e proxy externo permanecem sem alterações. release.sh guarda configuração anterior, testa nginx antes de recarregar e possui rollback de código/configuração caso a aplicação ou documentação falhe. Em rollback manual, manter compatibilidade do router /docs com o proxy e não publicar cópias estáticas como atalho de autenticação. Dependências compartilhadas continuam preservadas.
+
+Verificação: backend/test/integration-docs.test.js cobre todos os materiais, cookies, revogação/troca de senha/TTL/saída, origem, traversal, redirecionamento e limite compartilhado. frontend/scripts/verify-docs-center.cjs usa contas fictícias em servidor isolado para catálogo, sidebar, navegação, download, saída e CSP em desktop/celular. Produção deve verificar também login por conta temporária, hashes dos arquivos autenticados, negação dos links sem sessão, ausência de cópias públicas e demais serviços preservados.

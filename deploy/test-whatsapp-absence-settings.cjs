@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict')
+module.exports=async({db,branch,apiBase,headers,json})=>{
+ const service=require('../backend/services/whatsappAutomation'),handoff=require('../backend/services/whatsappHandoff')
+ const getSettings=()=>handoff.settings(db,branch)
+ const save=async extra=>{const current=await getSettings();return handoff.saveSettings(db,branch,{...current,...extra})}
+ const post=body=>fetch(apiBase+'/absence-batches',{method:'POST',headers,...(body===undefined?{}:{body:JSON.stringify(body)})})
+ const initial=await getSettings(),previous=await db('whatsapp_absence_batches').where({branch_id:branch,report_date:'2026-11-17',minimum_misses:3}).first();assert.ok(previous)
+ assert.equal(initial.absenceMinimumMisses,3);assert.equal(initial.absenceResponseWaitingHours,48)
+ const changed=await save({absenceMinimumMisses:4,absenceResponseWaitingHours:72});assert.equal(changed.absenceMinimumMisses,4);assert.equal(changed.absenceResponseWaitingHours,72)
+ const today=await json(await post(),201);assert.equal(today.report_date,'2026-11-17');assert.equal(today.minimum_misses,4);assert.equal(today.contactable_total,0);assert.equal(today.settings_revision,changed.revision)
+ assert.equal((await json(await post({}),201)).id,today.id)
+ const prior=await json(await post({date:'2026-11-16'}),201);assert.equal(prior.report_date,'2026-11-16');assert.equal(prior.minimum_misses,4)
+ for(const body of [{minimumMisses:1},{historyStart:'2026-11-17'},{rule:'prior3'}])assert.equal((await json(await post(body),422)).code,'ABSENCE_SETTINGS_ONLY')
+ for(const date of ['invalid','2026-02-30','2026-11-18',''])assert.equal((await json(await post({date}),422)).code,'ABSENCE_DATE_INVALID')
+ for(const extra of [{absenceMinimumMisses:0},{absenceMinimumMisses:31},{absenceMinimumMisses:2.5},{absenceResponseWaitingHours:0},{absenceResponseWaitingHours:721}]){await assert.rejects(()=>save(extra));assert.deepEqual(await getSettings(),changed)}
+ await assert.rejects(()=>handoff.saveSettings(db,branch,{...changed,revision:changed.revision-1}),e=>e.code==='WHATSAPP_SETTINGS_CONFLICT')
+ const second=await save({absenceMinimumMisses:2});const eligible=await json(await post({date:'2026-11-16'}),201);assert.equal(eligible.minimum_misses,2);assert.equal(eligible.contactable_total,1)
+ assert.equal((await service.getAbsenceBatch(db,previous.id,branch)).minimum_misses,3,'Existing batch rules must be retained')
+ const caseToken='settings-followup-case',[caseId]=await db('whatsapp_absence_cases').insert({batch_id:previous.id,case_token:caseToken,patient_external_id:'settings-patient',patient_name:'Pessoa de teste',phone:'41999990001',absence_snapshot:'{}'})
+ const now=new Date('2026-11-26T15:00:00Z');await handoff.recordContact(db,branch,caseToken,{externalEventId:'settings-contact',sentAt:'2026-11-24T15:00:00Z'},now)
+ assert.ok(!(await handoff.followups(db,branch,{},now)).items.some(x=>x.caseToken===caseToken))
+ await save({absenceResponseWaitingHours:48});assert.ok((await handoff.followups(db,branch,{},now)).items.some(x=>x.caseToken===caseToken))
+ assert.ok(!(await handoff.followups(db,branch,{},new Date(+now-1))).items.some(x=>x.caseToken===caseToken),'Exactly 48 hours, never before')
+ assert.equal((await json(await fetch(apiBase+'/absence-followups?waitingHours=1',{headers}),422)).code,'ABSENCE_SETTINGS_ONLY')
+ await db('whatsapp_absence_cases').where({id:caseId}).update({choice:'CONTINUE_TREATMENT'});assert.ok(!(await handoff.followups(db,branch,{},now)).items.some(x=>x.caseToken===caseToken))
+ const other=await handoff.settings(db,'branch-without-settings');assert.equal(other.absenceMinimumMisses,3);assert.equal(other.absenceResponseWaitingHours,48)
+ assert.equal(Number((await db('whatsapp_integration_settings').where({branch_id:'branch-without-settings'}).count({n:'*'}).first()).n),0)
+ // Old admin clients omit new fields: retain saved values, never reset to defaults.
+ const current=await getSettings();const kept=await handoff.saveSettings(db,branch,{conversionEnabled:current.conversionEnabled,conversionWaitingDays:current.conversionWaitingDays,conversionLookbackDays:current.conversionLookbackDays,revision:current.revision});assert.equal(kept.absenceMinimumMisses,2);assert.equal(kept.absenceResponseWaitingHours,48)
+ console.log('PASS absence settings: configured threshold and wait, default today/no body, prior date, rejected overrides, conflicts, immutable batches, response boundary and branch isolation.')
+}

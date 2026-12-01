@@ -49,6 +49,9 @@ const ensureCanManageUser = (currentUser, targetUser) => {
   if (!targetUser) {
     throw new HttpError(404, "Usuário não encontrado.");
   }
+  if (['SUPPLIER', 'API'].includes(targetUser.account_type)) {
+    throw new HttpError(422, 'Contas de fornecedor e API não recebem permissões dos módulos internos.');
+  }
 
   const currentRole = normalizeRoleValue(currentUser?.role);
   const targetRole = normalizeRoleValue(targetUser?.role);
@@ -141,6 +144,7 @@ router.get("/users", async (_req, res) => {
         "u.username",
         "u.role",
         "u.status",
+        "u.account_type",
         "p.full_name as name",
         "p.email",
         "ip.sector_id",

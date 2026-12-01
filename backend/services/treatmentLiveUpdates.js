@@ -1,11 +1,14 @@
 const { EventEmitter } = require('node:events');
+const { documentSettingFields } = require('./guideWorkflow');
 
 function createTreatmentLiveUpdates() {
   const events = new EventEmitter();
   events.setMaxListeners(0);
   function observe(req, res, next) {
+    const insurerRequirements = req.method === 'PUT' && /^\/api\/insurance-providers\/\d+$/.test(req.path) &&
+      documentSettingFields.some(field => typeof req.body?.[field] === 'boolean');
     if (['POST','PUT','PATCH','DELETE'].includes(req.method) &&
-        /^\/api\/(guide-processes|documents|authorizations|patients|integrations\/stenci\/treatments|physiotherapy-rotation)(\/|$)/.test(req.path) &&
+        (insurerRequirements || /^\/api\/(guide-processes|documents|authorizations|patients|integrations\/stenci\/treatments|physiotherapy-rotation)(\/|$)/.test(req.path)) &&
         !/\/(preview|code-review-options|read-codes|indicate|suggest)$/.test(req.path) &&
         !(req.path.includes('/edit-lock/') && req.body?.renew === true)) {
       res.once('finish', () => {

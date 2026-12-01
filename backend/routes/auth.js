@@ -20,6 +20,9 @@ const publicUser = (user) => ({
   username: user.username,
   role: normalizeRoleValue(user.role) || user.role,
   authProvider: user.auth_provider || user.authProvider || 'STENCI',
+  accountType: user.account_type || user.accountType || 'STAFF',
+  supplierId: user.supplier_id || user.supplierId || null,
+  supplierName: user.supplier_name || user.supplierName || null,
   status: user.status,
   personId: user.person_id,
   name: user.full_name || null,
@@ -50,6 +53,8 @@ function createAuthRouter({
     legacyHeaders: false,
     message: { error: 'Muitas tentativas de login. Aguarde 15 minutos e tente novamente.' },
   })
+  // Reused by the docs form, so it does not open a second password-attempt budget.
+  router.loginLimiter = loginLimiter
 
   router.post('/login', loginLimiter, async (req, res) => {
     const username = typeof req.body?.username === 'string' ? req.body.username.trim() : ''
@@ -62,8 +67,10 @@ function createAuthRouter({
     try {
       const [localRows] = await db.query(
         `SELECT u.id, u.username, u.role, u.status, u.person_id,
-                u.auth_provider, u.password_hash, p.full_name, p.email, p.avatar_url
+                u.auth_provider, u.account_type, u.supplier_id, u.password_hash,
+                p.full_name, p.email, p.avatar_url, s.name AS supplier_name
            FROM users u LEFT JOIN people p ON p.id = u.person_id
+           LEFT JOIN inventory_suppliers s ON s.id = u.supplier_id
           WHERE u.username = ? AND u.auth_provider = 'LOCAL' LIMIT 1`,
         [username],
       )
@@ -76,6 +83,14 @@ function createAuthRouter({
         const valid = localUser.password_hash && await passwordHasher.compare(password, localUser.password_hash)
         if (!valid) return res.status(401).json({ error: 'Usuário ou senha inválidos.' })
         await db.query('UPDATE users SET last_login = NOW() WHERE id = ?', [localUser.id])
+        if (localUser.account_type === 'API') {
+          const { credentialVersion, AUDIENCE } = require('../middleware/apiUserAuth')
+          if (normalizeRoleValue(localUser.role) !== 'user') return res.status(403).json({ error: 'Configuração da conta API inválida.', code: 'API_ACCOUNT_INVALID' })
+          const user = publicUser(localUser)
+          const token = jwt.sign({ ...user, credentialVersion: credentialVersion(localUser.password_hash) }, jwtSecret, { algorithm: 'HS256', audience: AUDIENCE, expiresIn: '2h' })
+          res.set('Cache-Control', 'no-store')
+          return res.json({ token, tokenType: 'Bearer', expiresInSeconds: 7200, user })
+        }
         const user = await withPhysiotherapist(db,{ ...localUser, auth_provider: 'LOCAL' })
         await notifyPhysioPasswordLogin(db,user)
         const token = jwt.sign(publicUser(user), jwtSecret, { expiresIn: process.env.TOKEN_EXPIRES_IN || '2h' })
@@ -129,8 +144,10 @@ function createAuthRouter({
     try {
       const [rows] = await db.query(
         `SELECT u.id, u.username, u.role, u.status, u.person_id, u.auth_provider,
-                p.full_name, p.email, p.phone, p.avatar_url
+                u.account_type, u.supplier_id, p.full_name, p.email, p.phone, p.avatar_url,
+                s.name AS supplier_name
            FROM users u LEFT JOIN people p ON p.id = u.person_id
+           LEFT JOIN inventory_suppliers s ON s.id = u.supplier_id
           WHERE u.id = ? LIMIT 1`,
         [req.user.id],
       )

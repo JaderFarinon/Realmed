@@ -20,7 +20,7 @@ const root = path.resolve(__dirname, '..'), dep = name => require(path.join(root
       lookup: async () => existing ? { externalId: 'private-patient-id', name: 'Pessoa Sintética', birthDate: '1980-01-01', phone: '41999991234', insuranceId: 'insurance', planId: 'plan', cardNumber: 'SYNTHETIC', cardExpiry: '2027-01-01' } : null,
       availability: async () => { reads++; if (pause) await pause; if (availabilityFailure) throw new Error('Secret patient data'); return { options, calendars: { evaluation: [{ scheduleId: 'evaluation', startDate: '2026-11-13T08:00', endDate: '2026-11-13T08:20', status: 'available', occupied: false, isSlot: false, planIds: ['plan'] }] } }; },
     };
-    const app = dep('express')(); app.use(dep('express').json()); const routers = require(path.join(root, 'backend/routes/evaluation-booking')).createEvaluationBooking({ db, connector, now: () => clock });
+    const app = dep('express')(); app.use(dep('express').json()); const routers = require(path.join(root, 'backend/routes/evaluation-booking')).createEvaluationBooking({ db, connector, now: () => clock, branch: () => 'synthetic-branch' });
     app.use('/public', routers.publicRouter); app.use('/private', routers.privateRouter); server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
     const origin = 'http://127.0.0.1:' + server.address().port;
     async function request(url, body, token, method = body === undefined ? 'GET' : 'POST', auth = false) {
@@ -61,7 +61,53 @@ const root = path.resolve(__dirname, '..'), dep = name => require(path.join(root
     clock++; assert.equal((await request('/public/availability', { date: '2026-11-13' }, newToken)).data.slots[0].available, false);
     clock += 1800000; assert.equal((await request('/public/catalogs', {}, token)).status, 410);
     assert.equal(Number((await db('patients').count({ n: '*' }).first()).n), 0); assert.equal(Number((await db('guide_processes').count({ n: '*' }).first()).n), 0);
-    console.log('PASS booking API/MySQL: migration, admin authorization/current role, audit/revision, CPF, DOB gate, minimal patient data, new patient preparation, completeness, 36 slots, errors, serialized contexts, repeated confirmation blocked, no treatment/patient writes, expiration.');
+    let writes = 0, uncertain = false;
+    connector.quote = async (_settings, _details, date, time) => ({ insurance: options.insurances[0], target: { scheduleId: 'evaluation', startDate: date + 'T' + time } });
+    connector.book = async (_settings, item, quoted, unchanged) => {
+      await unchanged();
+      writes++;
+      if (uncertain) throw require(path.join(root, 'backend/services/evaluationBooking')).fail('Confira na agenda.', 502, 'STENCI_WRITE_AMBIGUOUS');
+      assert.equal(item.details.gender, 'female');
+      return { appointmentId: 'external-evaluation', patientId: 'created-synthetic', startDate: quoted.target.startDate, reconciled: true };
+    };
+    assert.equal((await request('/public/config')).data.confirmationEnabled, true);
+    const [provider] = await db('insurance_providers').insert({ name: 'Convênio teste', external_source: 'STENCI', external_id: 'insurance' });
+    const startBooking = async cpf => {
+      const id = (await request('/public/identify', { cpf })).data.context;
+      const form = { ...details, name: 'Nova Pessoa', birthDate: '1990-01-01' };
+      assert.equal((await request('/public/details', form, id)).status, 422);
+      assert.equal((await request('/public/details', { ...form, gender: 'female' }, id)).status, 200);
+      return id;
+    };
+    const validToken = await startBooking('11144477735');
+    const quote = await request('/public/quote', { date: '2026-11-14', time: '08:00' }, validToken);
+    assert.equal(quote.status, 200);
+    const body = { token: quote.data.token, confirmed: true };
+    assert.equal((await request('/public/confirm', { ...body, confirmed: false }, validToken)).status, 422);
+    assert.equal(writes, 0);
+    const confirmed = await request('/public/confirm', body, validToken);
+    assert.equal(confirmed.status, 201);
+    assert.equal(confirmed.data.status, 'confirmed');
+    assert.deepEqual((await request('/public/confirm', body, validToken)).data, confirmed.data);
+    assert.deepEqual((await request('/public/result', {}, validToken)).data, confirmed.data);
+    assert.equal(writes, 1);
+    const patients = await db('patients');
+    const treatments = await db('guide_processes');
+    assert.equal(patients.length, 1); assert.equal(treatments.length, 1);
+    assert.equal(patients[0].external_id, 'created-synthetic');
+    assert.equal(treatments[0].patient_id, patients[0].id);
+    assert.equal(treatments[0].assessment_date.toISOString().slice(0, 10), '2026-11-14');
+    assert.equal(treatments[0].workflow_stages, null);
+    assert.equal((await db('patient_insurances').where({ id: treatments[0].patient_insurance_id }).first()).insurance_provider_id, provider);
+    uncertain = true;
+    const otherToken = await startBooking('52998224725');
+    const other = await request('/public/quote', { date: '2026-11-14', time: '08:20' }, otherToken);
+    const otherBody = { token: other.data.token, confirmed: true };
+    assert.equal((await request('/public/confirm', otherBody, otherToken)).data.status, 'review');
+    assert.equal((await request('/public/confirm', otherBody, otherToken)).data.status, 'review');
+    assert.equal(writes, 2);
+    assert.equal((await db('guide_processes')).length, 1);
+    console.log('PASS booking API/MySQL: CPF and birth-date privacy, admin/configuration, availability, quote, confirmed appointment, one treatment and replay, and uncertain booking without duplicate writes.');
   } finally {
     if (server) await new Promise(resolve => server.close(resolve)); if (appPool) await appPool.end(); if (db) await db.destroy(); if (created) await admin.query('DROP DATABASE ??', [name]); await admin.end(); fs.rmSync(temp, { recursive: true, force: true });
   }

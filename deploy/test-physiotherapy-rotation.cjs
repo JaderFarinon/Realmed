@@ -16,6 +16,7 @@ async function main() {
       user: env.DB_USER,
       password: env.DB_PASS,
     };
+  assert.ok(['localhost', '127.0.0.1', '::1'].includes(connection.host), 'Local database required');
   const name =
       "realmed_verify_evaluation_" +
       Date.now() +
@@ -62,8 +63,13 @@ async function main() {
       "20260916000003_add_physiotherapy_evaluation.js",
       "20260916000004_create_physiotherapy_evaluations.js",
       "20261019000003_expand_digital_evaluation.js",
+      "20261019000001_create_procedure_code_rules.js",
+      "20261019000004_insurance_procedures.js",
       "20261014000001_create_inventory.js",
       "20261019000002_legacy_inventory_import.js",
+      "20261019000005_consumption_and_purchase_orders.js",
+      "20261106000001_add_local_authentication.js",
+      "20261123000006_supplier_purchase_portal.js",
       "20261027000010_treatment_stage_completion.js",
       "20261027000012_authorization_appeal.js",
       "20261027000013_authorization_documents.js",
@@ -71,6 +77,14 @@ async function main() {
       "20261028000001_physiotherapy_rotation.js",
       "20261028000002_guide_billing.js",
       "20261028000003_authorization_by_guide.js",
+      "20261104000001_soft_delete_guide_processes.js",
+      "20261127000004_treatment_settings.js",
+      "20261127000005_insurer_guide_requirements.js",
+      "20261127000006_legacy_treatment_continuation.js",
+      "20261130000002_financial_transfers.js",
+      "20261020000006_billing_agenda_collection.js",
+      "20261117000001_whatsapp_automation.js",
+      "20261126000003_whatsapp_holiday_audiences.js",
     ])
       await require(path.join(root, "backend/migrations", file)).up(db);
     const [person] = await db("people").insert({
@@ -117,9 +131,9 @@ async function main() {
     const rotation = require(path.join(root,'backend/services/physiotherapyRotation'));
     const ids=['a'.repeat(24),'b'.repeat(24)], externalIds=['c'.repeat(24),'d'.repeat(24)];
     const sourceProfessionals=externalIds.map((externalId,i)=>({externalId,name:'Fisio teste '+i,active:true,councils:[{name:'CREFITO',record:'123'+i,state:'PR'}]}));
-    let availabilityFree=[6,6],calls=0;
-    const serviceFactory=()=>({async rotationRead(options){calls++;if(options.kind==='options')return {schedules:ids.map((id,i)=>({id,name:'Agenda teste '+i,place:{id:'matrix',name:'Realmed Matriz'}})),professionals:sourceProfessionals};const r=rotation.normalize(options.request);return {fetchedAt:new Date().toISOString(),snapshots:Object.fromEntries(options.scheduleIds.flatMap((id,i)=>r.sessions.map(s=>[id+':'+s.date,Array.from({length:6},(_,n)=>({startDate:s.date+'T14:0'+n+':00-03:00',status:n<availabilityFree[i]?'available':'occupied'}))])))};}});
-    app.use('/api',require(path.join(root,'backend/routes/physiotherapy-rotation')).createRouter({db,serviceFactory,onError:e=>{if(!e.status)console.error("TEST",e.stack)}}));
+    let availabilityFree=[6,6],calls=0,suggestedStart=null;
+    const serviceFactory=()=>({async rotationRead(options){calls++;if(options.kind==='options')return {schedules:ids.map((id,i)=>({id,name:'Agenda teste '+i,place:{id:'matrix',name:'Realmed Matriz'}})),professionals:sourceProfessionals};assert.equal(options.findNextStart,true);const r=rotation.normalize(options.request,options.closedPeriods);return {nextStartDate:suggestedStart,checkedThrough:suggestedStart,fetchedAt:new Date().toISOString(),snapshots:Object.fromEntries(options.scheduleIds.flatMap((id,i)=>r.sessions.map(s=>[id+':'+s.date,Array.from({length:6},(_,n)=>({startDate:s.date+'T14:0'+n+':00-03:00',status:n<availabilityFree[i]?'available':'occupied'}))])))};}});
+    app.use('/api',require(path.join(root,'backend/routes/physiotherapy-rotation')).createRouter({db,branchId:'rotation-test',serviceFactory,onError:e=>{if(!e.status)console.error("TEST",e.stack)}}));
     guideDb = require(path.join(root, "backend/routes/guide-center")).knex;
     pool = require(path.join(root, "backend/db"));
     server = await new Promise((resolve) => {
@@ -136,12 +150,31 @@ async function main() {
     const request={startDate:'2026-11-02',total:6,days:[{day:'MONDAY',time:'14:00'},{day:'WEDNESDAY',time:'14:00'},{day:'FRIDAY',time:'14:00'}]};
     const configured=await call('PUT','/physiotherapy-rotation/agendas',{mappings:ids.map((schedule_id,i)=>({schedule_id,external_id:externalIds[i]}))});
     assert.equal(configured.status,200,JSON.stringify(configured.data));
+    availabilityFree=[0,0];suggestedStart='2026-11-09';
+    const later=await call('POST',url+'/rotation/suggest',request);
+    assert.equal(later.status,200);
+    assert.deepEqual(later.data.candidates,[]);
+    assert.equal(later.data.token,null);
+    assert.equal(later.data.nextStartDate,suggestedStart);
+    assert.equal((await call('POST',url+'/rotation/confirm',{token:later.data.token,stenci_scheduled_confirmed:true})).status,409);
+    const nextDateHistory=await call('GET',url+'/rotation/history');
+    assert.equal(nextDateHistory.data[0].next_start_date,suggestedStart);
+    assert.equal(nextDateHistory.data[0].label,'Próxima data sugerida');
+    availabilityFree=[6,6];suggestedStart=null;
+    const initial=await call('POST',url+'/rotation/suggest',request);
+    assert.equal(initial.status,200);
+    const event={ branch_id:'rotation-test', type:'RECESS', name:'Fechamento sintético', status:'ACTIVE', start_date:'2026-11-04', end_date:'2026-11-06', place_ids:JSON.stringify(['matrix']) };
+    await db('whatsapp_events').insert([event,{...event,branch_id:'other-branch',end_date:'2026-11-30'},
+      {...event,place_ids:JSON.stringify(['other-place']),end_date:'2026-11-30'}, {...event,status:'PAUSED',end_date:'2026-11-30'}]);
+    assert.equal((await call('POST',url+'/rotation/confirm',{token:initial.data.token,stenci_scheduled_confirmed:true})).status,409);
     const suggested=await call('POST',url+'/rotation/suggest',request);assert.equal(suggested.status,200,JSON.stringify(suggested.data));assert.equal(suggested.data.candidates[0].sessions.length,6);assert.equal(await db('physiotherapy_rotation_assignments').count('* as n').first().then(x=>Number(x.n)),0);
+    assert.deepEqual(suggested.data.skippedPeriods,[{startDate:'2026-11-04',endDate:'2026-11-06'}]);
+    assert.deepEqual(suggested.data.candidates[0].sessions.map(s=>s.date),['2026-11-02','2026-11-09','2026-11-11','2026-11-13','2026-11-16','2026-11-18']);
     assert.equal((await call('POST',url+'/rotation/confirm',{token:suggested.data.token})).status,422);
     const beforeConfirm=calls;
     const confirmed=await call('POST',url+'/rotation/confirm',{token:suggested.data.token,stenci_scheduled_confirmed:true});assert.equal(confirmed.status,200,JSON.stringify(confirmed.data));assert.equal(calls,beforeConfirm);
     const again=await call('POST',url+'/rotation/confirm',{token:suggested.data.token,stenci_scheduled_confirmed:true});assert.equal(again.status,200);assert.equal((await db('physiotherapy_rotation_state').first()).sequence,1);
-    const log=await call('GET',url+'/rotation/history');assert.equal(log.status,200);assert.equal(log.data.length,2);assert.equal(log.data[0].stenci_scheduled_confirmed,true);assert.ok(log.data[0].professional_name);
+    const log=await call('GET',url+'/rotation/history');assert.equal(log.status,200);assert.equal(log.data.length,4);assert.equal(log.data[0].stenci_scheduled_confirmed,true);assert.ok(log.data[0].professional_name);
     const [otherId]=await db('guide_processes').insert({patient_id:patientId,created_by:actorId,workflow_stages:JSON.stringify({reception:{completed_at:new Date().toISOString()}})});
     const other=await call('POST','/guide-processes/'+otherId+'/rotation/suggest',request);assert.equal(other.data.candidates[0].professional_id,configured.data.mappings[1].professional_id);
     availabilityFree=[0,0];assert.equal((await call('POST','/guide-processes/'+otherId+'/rotation/confirm',{token:other.data.token,stenci_scheduled_confirmed:true})).status,200);

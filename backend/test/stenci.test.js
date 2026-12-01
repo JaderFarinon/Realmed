@@ -163,6 +163,8 @@ test('Reception uses backend Stenci patient data and assessment date without cli
   assert.match(source, /encodeURIComponent\(patient\.external_id\)/)
   assert.match(source, /selectedInsurance\.value\s*=\s*linked/)
   assert.match(source, /Data da avaliação/)
+  assert.match(source, /Continuação de tratamento anterior ao uso do Realmed/)
+  assert.match(source, /legacy_continuation:\s*legacyContinuation\.value/)
   assert.doesNotMatch(source, /\/integrations\/stenci\/(insurance-plans|professionals)/)
   assert.doesNotMatch(source, /Data prevista de início|Quantidade de sessões|Dias e horários pretendidos|procedureSelection/)
   assert.match(source, /Não foi possível consultar o Stenci no momento\./)

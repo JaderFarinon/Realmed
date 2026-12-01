@@ -1,5 +1,17 @@
 # Estoque no Realmed
 
+## Portal do fornecedor — 23/11/2026
+
+Pedidos de Compra podem receber um fornecedor enquanto estão em rascunho. **Enviar ao fornecedor** salva a revisão atual e torna o pedido visível apenas às contas locais associadas àquele fornecedor. Rascunhos e pedidos de outros fornecedores não aparecem no portal.
+
+O fornecedor responde a disponibilidade por item, informa previsão de entrega e pode propor substituição com nome/quantidade. A empresa aceita ou recusa cada substituição, aprova a resposta ou devolve com orientação. Depois da aprovação, o fornecedor atualiza preparação, envio, rastreio e entrega; somente a empresa fecha o pedido. Todas as mudanças usam revisão concorrente e histórico de autor/situação. O fluxo não movimenta saldo nem substitui o recebimento por Nota Fiscal. Ver [PORTAL_FORNECEDOR.md](PORTAL_FORNECEDOR.md).
+
+## Pedido de compra automático e relatório em PDF — 23/11/2026
+
+Ao clicar no botão **+** de Pedido de Compra, um menu suspenso compacto apresenta **Gerar automaticamente** e **Montar manualmente**, sem abrir uma janela intermediária. A geração automática mostra uma prévia dos produtos ativos cujo saldo do setor está igual ou abaixo do estoque mínimo; a montagem manual permanece disponível somente para situações excepcionais. A regra automática inclui saldo inexistente como zero e mínimo zero, sugere `max(1, mínimo - saldo)` unidades e abre um rascunho editável. Nenhuma das opções altera o estoque ou registra recebimento.
+
+Na lista de pedidos, a ação **Imprimir / salvar PDF** gera o relatório do pedido selecionado. O documento A4 contém identificação, setor, solicitante, data, origem, situação, observações, itens, quantidades, saldo e mínimo usados como referência, totais e paginação. O navegador permite imprimir ou salvar o arquivo; a consulta respeita a permissão de visualização de pedidos e o contexto de setor do usuário.
+
 09/11/2026: contas somente de estoque entram na primeira tela autorizada, sem exigir acesso a Tratamentos. A validação de faturamento por guia foi limitada aos próprios endpoints para não interceptar a API do estoque. A matriz tem atalhos por módulo, incluindo Sem excluir; excluir/inativar continuam ações independentes. Criar requisições/retiradas exige setor ativo, validado no servidor. Nenhuma permissão é concedida automaticamente.
 
 ## Decisão atual — Consumo e compras separados (19/10/2026)

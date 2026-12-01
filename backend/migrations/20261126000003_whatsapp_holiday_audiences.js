@@ -1,0 +1,42 @@
+exports.up = async db => {
+  await db.schema.alterTable('whatsapp_events', t => {
+    t.json('place_ids').nullable()
+    t.integer('notice_days').unsigned().nullable()
+  })
+  await db.schema.createTable('whatsapp_holiday_audiences', t => {
+    t.increments('id')
+    t.string('branch_id',64).notNullable()
+    t.integer('event_id').unsigned().notNullable().references('id').inTable('whatsapp_events')
+    t.integer('event_revision').unsigned().notNullable()
+    t.date('notification_date').notNullable()
+    t.date('source_start').notNullable()
+    t.date('source_end').notNullable()
+    t.dateTime('source_requested_at').notNullable()
+    t.string('status',32).notNullable().defaultTo('WAITING_COLLECTION')
+    t.dateTime('prepared_at').nullable()
+    t.dateTime('expires_at').nullable()
+    t.integer('candidate_total').unsigned().notNullable().defaultTo(0)
+    t.string('error_code',80).nullable()
+    t.timestamp('created_at').notNullable().defaultTo(db.fn.now())
+    t.timestamp('updated_at').notNullable().defaultTo(db.fn.now())
+    t.unique(['branch_id','event_id','event_revision','notification_date'],'wa_holiday_audience_event')
+    t.index(['branch_id','status'],'wa_holiday_audience_status')
+  })
+  await db.schema.createTable('whatsapp_holiday_audience_patients', t => {
+    t.bigIncrements('id')
+    t.integer('audience_id').unsigned().notNullable().references('id').inTable('whatsapp_holiday_audiences').onDelete('CASCADE')
+    t.string('patient_id',64).notNullable()
+    t.string('status',24).notNullable().defaultTo('PENDING')
+    t.json('result').nullable()
+    t.string('error_code',80).nullable()
+    t.integer('attempts').unsigned().notNullable().defaultTo(0)
+    t.dateTime('retry_at').nullable()
+    t.unique(['audience_id','patient_id'],'wa_holiday_patient_unique')
+    t.index(['audience_id','status'],'wa_holiday_patient_status')
+  })
+}
+exports.down = async db => {
+  await db.schema.dropTableIfExists('whatsapp_holiday_audience_patients')
+  await db.schema.dropTableIfExists('whatsapp_holiday_audiences')
+  await db.schema.alterTable('whatsapp_events',t=>{t.dropColumn('place_ids');t.dropColumn('notice_days')})
+}

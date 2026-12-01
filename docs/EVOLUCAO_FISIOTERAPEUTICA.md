@@ -1,6 +1,20 @@
 # Evolução no tablet — 19/11/2026
 
+## Evolução por tratamento
+
+Em **Anamnese / evolução**, o fisioterapeuta seleciona um tratamento do paciente do agendamento. O sistema usa o ciclo mais recente de cada tratamento independente, salvo quando este atendimento já tem uma evolução vinculada a um ciclo anterior. Um único tratamento é selecionado automaticamente. Evoluções anteriores sem vínculo continuam disponíveis para consulta sem atribuição retroativa.
+
+O mapa corporal usa as marcações da avaliação concluída desse ciclo. Toque em um ponto para registrar uma evolução específica ou deixe o mapa sem seleção para evoluir sobre todos os pontos. A finalização de um ponto o desabilita em cinza para aquele tratamento e atendimento. Outros pontos continuam disponíveis e a evolução do ponto finalizado pode ser consultada. Se a evolução for geral, todos os pontos ficam cobertos. Quando já existe uma evolução por ponto, os próximos registros são individuais para preservar os pontos já cobertos. Na ausência de marcações, a opção é evoluir de forma geral.
+
+Cada combinação de tratamento e ponto conserva seu rascunho em memória e gera um prontuário independente no Stenci após a confirmação. O texto enviado inclui a identificação do ponto escolhido. A cobertura de pontos recomeça a cada agendamento.
+
+O arquivo `atendimento.har` confirma a criação e finalização de dois prontuários distintos para o mesmo agendamento. O segundo segue o mesmo contrato, com o agendamento já em `finished` após o primeiro. O Realmed só inicia uma evolução adicional nesse estado quando já tem um registro finalizado vinculado ao mesmo agendamento, unidade, paciente, agenda e data. A janela do atendimento e os vínculos do fisioterapeuta são revalidados. Uma gravação pendente ou incerta precisa ser reconciliada antes de outra evolução do mesmo atendimento.
+
+O contador de sessões pertence ao agendamento Stenci. Com vários tratamentos vinculáveis, o questionário de evolução não presume que o contador ou a última sessão se aplica ao tratamento escolhido. Repasses e a conferência da Recepção continuam contando cada agendamento uma vez.
+
 ## Entregue nesta etapa
+
+A evolução começa depois de **Em Espera** → **Em Atendimento**, na confirmação do fisioterapeuta na agenda. Ao finalizar a evolução, a API confere tanto a resposta do prontuário quanto o status `finished` do agendamento no Stenci. A publicação do snapshot e o pedido de coleta da produção acontecem depois dessa confirmação. Se o prontuário foi finalizado e o calendário ainda não confirmou o status, uma nova tentativa confere o mesmo registro sem abrir outro prontuário.
 
 ## Destino após a finalização — decisão de 19/11/2026
 
@@ -13,6 +27,8 @@ Implementado em 19/11/2026 após o HAR `atendimento.har`: a finalização cria o
 Agenda e detalhe apresentam a numeração real do agendamento, obtida de `bundle.current` e `bundle.total` no Stenci. Não confundir o número do grupo de horário (Sessão 1, 2…) com a sessão do tratamento (por exemplo, 10/11). A consulta complementar usa GET `/v1/calendar/attendances?date=...&scheduleId=...`, limitada às agendas explicitamente vinculadas. Associar pelo ID do agendamento, paciente e agenda. `/v1/calendar` continua fornecendo posições vazias e horários para o agrupamento. Sem contador válido, mostrar numeração não informada; nunca calcular pela coleta ou por `performed_sessions` local.
 
 O questionário foi adaptado ao uso por toque no tablet. Cada etapa apresenta três perguntas estratégicas, uma abaixo da outra, com respostas fechadas em botões. Quando as três respostas da etapa são selecionadas, a próxima abre automaticamente após uma transição curta; o fisioterapeuta também pode avançar manualmente ou voltar para rever qualquer escolha. A evolução rotineira usa três etapas — estado atual, atendimento e continuidade — e a última sessão prevista acrescenta uma quarta etapa de reavaliação. Não há campo de digitação durante as perguntas.
+
+Em Estado atual, a opção **Primeira sessão** registra que ainda não há uma sessão anterior para comparação. O fisioterapeuta escolhe essa resposta no questionário.
 
 As escolhas preenchem chegada/queixas, dor antes/depois, achados físico-funcionais, condutas/parâmetros, resposta, intercorrências, orientações e plano. Dor aceita 0–10 ou Não avaliada. Quando `current === total`, independentemente de ser 10/10, 11/11 etc., acrescentar comparação com avaliação inicial, objetivos atingidos/pendentes, limitações e desfecho/encaminhamentos. Cada alternativa corresponde a uma afirmação clínica explícita; nenhuma opção selecionada autoriza inferir outro achado, normalidade, ausência de intercorrência ou alta. Última sessão prevista não dá alta nem conclui um tratamento automaticamente.
 
@@ -44,7 +60,7 @@ HARs inspecionados localmente; não copiar credenciais, tokens, conteúdo clíni
 
 ### Gravação, idempotência e publicação
 
-O contrato de criação, salvamento, finalização, listagem e leitura está confirmado. Uma linha única por branch/agendamento registra o ID retornado pelo POST antes dos PUTs e impede que recarregamentos ou toques repetidos criem outra evolução. Se a resposta do POST for incerta, a linha fica `UNCERTAIN`, bloqueia nova tentativa e exige conferência; a listagem não contém `appointmentId` e não permite reconciliação determinística.
+O contrato de criação, salvamento, finalização, listagem e leitura está confirmado. Uma linha única por unidade, agendamento, tratamento e foco (geral ou ponto do mapa) registra o ID retornado pelo POST antes dos PUTs e impede duplicação por recarregamento ou toque repetido. Os registros anteriores sem ponto ficam no escopo geral. Se a resposta do POST for incerta, a linha fica `UNCERTAIN`, bloqueia nova tentativa e exige conferência. A listagem não contém `appointmentId` e não permite reconciliação determinística.
 
 Para o app público, o usuário autorizou em 19/11/2026 um snapshot cifrado local somente após `finished` confirmado, vinculado ao ID do prontuário, paciente e agendamento. A conta compartilhada `STENCI_FISIO_*` permanece exclusiva do modo autenticado do fisioterapeuta e nunca é usada pela rota pública. O envelope usa chave derivada de `PATIENT_PORTAL_KEY` (ou fallback atual de `JWT_SECRET`); preservar essa chave para manter os registros legíveis.
 

@@ -11,9 +11,9 @@ function complete(data) {
   return data.items;
 }
 function optionsFrom(schedules, services, insurances) {
-  const matrix = schedules.filter(s => s.id && s.place?.id && normalized(s.place.name) === 'realmed matriz' && s.type === 'elective');
+  const matrix = schedules.filter(s => s.id && s.place?.id && ['realmed matriz','realmed hauer','realmed tatuquara'].includes(normalized(s.place.name)) && s.type === 'elective');
   return {
-    schedules: matrix.map(s => ({ id: String(s.id), name: clean(s.name), placeName: 'Realmed Matriz' })),
+    schedules: matrix.map(s => ({ id: String(s.id), name: clean(s.name), placeName: clean(s.place.name), placeId: String(s.place.id) })),
     services: services.filter(s => s.id && s.name && Array.isArray(s.scheduleIds) && Array.isArray(s.insuranceIds)).map(s => ({ id: String(s.id), name: clean(s.name), scheduleIds: s.scheduleIds.map(String), insuranceIds: s.insuranceIds.map(String) })),
     insurances: insurances.filter(p => p.id && p.plan?.id && Array.isArray(p.scheduleIds)).map(p => ({ key: `${p.id}:${p.plan.id}`, insuranceId: String(p.id), planId: String(p.plan.id), insuranceName: clean(p.name), planName: clean(p.customName || p.plan.name), scheduleIds: p.scheduleIds.map(String) })),
   };
@@ -48,10 +48,7 @@ function createBookingConnector({ env = process.env, serviceFactory, configFacto
     const insurances = complete(await read('/v1/schedule-insurance-plans'));
     return optionsFrom(schedules, services, insurances);
   }
-  return {
-    ready(settings) { try { credentials(settings); return true; } catch { return false; } },
-    options: settings => run(settings, options),
-    lookup: (settings, cpf) => run(settings, async service => {
+  async function lookup(service, cpf) {
       const exact = new Map();
       for (let offset = 0; offset < 1000; offset += 100) {
         const data = await service.searchPatients(cpf, { limit: 100, offset });
@@ -69,7 +66,14 @@ function createBookingConnector({ env = process.env, serviceFactory, configFacto
         if (!data.items.length) break;
       }
       throw fail('Não foi possível conferir o cadastro completo. Entre em contato com a recepção.', 502, 'BOOKING_UPSTREAM_INCOMPLETE');
-    }),
+  }
+  const writer = require('./whatsappEvaluationStenci').createEvaluationWriter({ run, options, lookup });
+  return {
+    ready(settings) { try { credentials(settings); return true; } catch { return false; } },
+    options: settings => run(settings, options),
+    lookup: (settings, cpf) => run(settings, service => lookup(service, cpf)),
+    quote: writer.quote,
+    book: writer.book,
     availability: (settings, date) => run(settings, async service => {
       const catalogs = await options(service);
       require('./evaluationBooking').validateSelection(settings, catalogs);
@@ -85,7 +89,6 @@ function createBookingConnector({ env = process.env, serviceFactory, configFacto
       }
       return { options: catalogs, calendars };
     }),
-    // No write method until patient/appointment/reconciliation/conflict contracts are validated.
   };
 }
 module.exports = { createBookingConnector, optionsFrom, complete };

@@ -1,6 +1,6 @@
 # Atendimento pelo WhatsApp com IA
 
-> Documento de regras e desenho funcional. Para os caminhos HTTP efetivamente entregues e os bloqueios atuais, prevalece `docs/APIS_CHATBOT_WHATSAPP.md`. As tabelas de “APIs propostas” abaixo registram o desenho inicial e não devem ser fornecidas ao integrador como contrato.
+> Histórico do desenho funcional inicial. Revisão vigente de 26/11/2026: `docs/ENTREGA_OMNVYE_REALMED.md`, `docs/AVALIACAO_WHATSAPP_API.md` e o OpenAPI 1.3.0. Abaixo há propostas antigas de rotas e estados que NÃO foram implementados com esses nomes; não entregar esse histórico como contrato da integração. O draw.io vigente contém jornadas Realmed com cartões de endpoints em todas as etapas e explicita decisões, retorno e atendimento humano. O escritor da avaliação agora pertence à API autenticada do parceiro; o portal público permanece sem confirmação habilitada.
 
 ## Objetivo e limites iniciais — 17/11/2026
 
@@ -76,7 +76,7 @@ O feriado local não cancela nem altera o Stenci. Ele:
 
 Quando um fisioterapeuta precisar bloquear um dia ou período, o bloqueio é registrado primeiro no Realmed. O registro informa profissional, agendas explicitamente vinculadas, data/período, motivo interno, autor e revisão. Antes de ativar, a API consulta novamente o Stenci e forma uma lista imutável dos agendamentos/pacientes impactados naquela revisão. Horários livres ou ausentes não geram pacientes fictícios.
 
-O bloqueio local coordena o contato, mas não afirma que a agenda foi bloqueada no Stenci. A escrita externa continua dependente do contrato real de bloqueio/remarcação e reconciliação. Enquanto esse contrato não existir, a tela identifica o bloqueio como planejamento Realmed e transfere a efetivação para o atendente.
+O bloqueio local coordena o contato e não afirma que a agenda foi bloqueada no Stenci enquanto houver pacientes. Os contratos de bloqueio, remarcação, transferência, reconciliação e desbloqueio foram validados. A efetivação só ocorre após todos os casos individuais estarem confirmados e uma nova consulta mostrar o período livre.
 
 Cada paciente impactado recebe contato individual e escolhe uma alternativa:
 
@@ -84,7 +84,7 @@ Cada paciente impactado recebe contato individual e escolhe uma alternativa:
 - **Manter o fisioterapeuta atual:** preservar os agendamentos futuros e sugerir uma sessão de reposição depois da última sessão atualmente agendada daquele tratamento. A data precisa vir de vaga real da agenda vinculada do mesmo profissional. Não inferir alta, saldo ou fim do tratamento apenas pelo último item coletado.
 - **Pedir ajuda ou responder algo diferente:** encaminhar ao atendente com todo o contexto, sem alterar o Stenci.
 
-A escolha e a execução são independentes por paciente. O bloqueio não fica concluído apenas porque alguns responderam. A tela mostra, por impactado: aguardando envio, aguardando resposta, quer substituto, quer manter profissional, aguardando vaga, aguardando atendente, alteração confirmada no Stenci, falha ou sem contato. Cancelar/editar o bloqueio cria nova revisão, encerra mensagens obsoletas e reconsulta os pacientes; não apaga respostas nem auditoria anteriores.
+A escolha e a execução são independentes por paciente. O bloqueio não fica concluído apenas porque alguns responderam. A tela mostra, por impactado: aguardando envio, aguardando resposta, quer substituto, quer manter profissional, aguardando atendente e alteração confirmada no Stenci. Paciente sem telefone ou que pede ajuda permanece pendente de ação humana e impede a finalização. Respostas e auditoria não são apagadas.
 
 Para qualquer alternativa, a operação externa deve tratar o agendamento original e a reposição com identificadores/versionamento explícitos. Uma resposta do paciente não equivale a alteração concluída. Somente informar sucesso depois de reconciliar o estado final no Stenci. Se houver conflito, manter o original conhecido, não criar duplicação e encaminhar ou oferecer nova opção.
 

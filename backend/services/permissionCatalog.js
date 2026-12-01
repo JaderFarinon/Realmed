@@ -3,6 +3,8 @@ const permissionCatalog = [
   ["indicator_analysis", "Indicadores — Análise crítica"],
   ["events", "Eventos — Confirmações"],
   ["whatsapp_automation", "WhatsApp — Automação e campanhas"],
+  ["reception_audit", "Recepção — Auditoria"],
+  ["financial_transfers", "Financeiro — Repasses"],
   ["guide_billing", "Tratamentos — Faturamento por guia"],
   ["billing_dashboard", "Faturamento — Dashboard analítico"],
   ["billing_reports", "Faturamento — Relatórios"],

@@ -68,8 +68,13 @@ async function main() {
       "20261028000003_authorization_by_guide.js",
       "20261019000001_create_procedure_code_rules.js",
       "20261019000004_insurance_procedures.js",
+      "20261123000001_treatment_audit.js",
+      "20261130000002_financial_transfers.js",
       "20261014000001_create_inventory.js",
       "20261019000002_legacy_inventory_import.js",
+      "20261019000005_consumption_and_purchase_orders.js",
+      "20261106000001_add_local_authentication.js",
+      "20261123000006_supplier_purchase_portal.js",
     ])
       await require(path.join(root, "backend/migrations", file)).up(db);
     const [person] = await db("people").insert({
@@ -424,8 +429,39 @@ async function main() {
     await db("user_permissions").where({user_id:viewerId,module_key:"procedures"}).update({can_create:true});
     const linkResponse=await fetch(linkUrl,{method:"POST",headers,body:JSON.stringify({procedure_ids:[inactiveCopy.procedure_id]})});
     assert.equal(linkResponse.status,200);assert.deepEqual(await linkResponse.json(),{linked:1,existing:0});
+    const deleteUrl = (provider, id) => `${base}/insurance-providers/${provider}/procedures/${id}`;
+    const adminHeaders = { Authorization: "Bearer " + token };
+    const deletion = (provider, id, authHeaders = adminHeaders) => fetch(deleteUrl(provider, id), { method: "DELETE", headers: authHeaders });
+    const removable = await service.save(db, insurer, {
+      ...values, code: "01725", description: "Procedimento a excluir", replaces: ["01724"],
+    });
+    const otherLink = await service.save(db, other, {
+      ...values, code: "01725", description: "Procedimento de outro convênio", replaces: ["01724"],
+    });
+    assert.equal((await deletion(insurer, removable.id, headers)).status, 403);
+    assert.equal((await deletion(other, removable.id)).status, 404);
+    await db("user_permissions").where({ user_id: viewerId, module_key: "procedures" }).update({ can_delete: true });
+    assert.equal((await deletion(insurer, removable.id, headers)).status, 204);
+    assert.equal((await deletion(insurer, removable.id)).status, 404);
+    assert.ok(await db("procedures").where({ id: removable.procedure_id }).first());
+    assert.ok(!(await service.list(db, insurer)).some(row => row.id === removable.id));
+    assert.equal((await service.list(db, other)).find(row => row.id === otherLink.id).replaces[0], "01724");
+    assert.equal((await codes.resolve(db, [{ code: "01724", type: "PHYSIOTHERAPY" }], insurer))[0].code, "01724");
+    assert.deepEqual(await service.linkExisting(db, insurer, [removable.procedure_id]), { linked: 1, existing: 0 });
+    assert.deepEqual((await service.list(db, insurer)).find(row => row.procedure_id === removable.procedure_id).replaces, []);
+    await db("insurance_transfer_rates").insert({
+      insurance_procedure_id: otherLink.id, effective_from: "2026-11-01", amount_cents: 10000,
+      regular_bps: 3000, indication_bps: 1000, updated_by: actorId,
+    });
+    const protectedResponse = await deletion(other, otherLink.id);
+    assert.equal(protectedResponse.status, 409);
+    assert.match((await protectedResponse.json()).error, /repasse/);
+    assert.ok(await db("insurance_transfer_rates").where({ insurance_procedure_id: otherLink.id }).first());
+    assert.equal((await service.list(db, other)).find(row => row.id === otherLink.id).replaces[0], "01724");
     await db("user_permissions").where({user_id:viewerId,module_key:"insurance_providers"}).update({can_view:false});
     assert.equal((await fetch(linkUrl,{method:"POST",headers,body:JSON.stringify({procedure_ids:[created.procedure_id]})})).status,403);
+    assert.equal((await deletion(other, otherLink.id, headers)).status, 403);
+    console.log("PASS procedure unlink: scope, delete permissions, relinking, rule deactivation and preservation of negotiated rates.");
     console.log("PASS link existing catalog: selected IDs only, no shared duplicates, preserved local configuration and all rules, idempotency, atomic invalid/inactive rejection and API create/provider permissions.");
     console.log(
       "PASS replication: multiple destinations, preserved existing procedures, advanced rules, inactive entries, repeat without duplication, atomic conflict rollback and endpoint permissions.",

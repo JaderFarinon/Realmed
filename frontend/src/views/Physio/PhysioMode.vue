@@ -28,7 +28,10 @@
       <section v-if="activeTab === 'agenda'" class="mt-5 space-y-4">
         <div class="physio-agenda-heading flex flex-wrap items-end justify-between gap-4 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
           <div><h2 class="text-xl font-semibold">Minha agenda</h2><p class="mt-1 text-sm text-slate-500">{{ sessions.length }} sessões · {{ appointments.length }} pacientes agendados</p></div>
-          <label class="text-sm font-medium">Data<input v-model="date" type="date" class="input mt-1 block min-h-12 w-full min-w-44" @change="loadAgenda" /></label>
+          <div class="flex flex-wrap items-end gap-2">
+            <label class="text-sm font-medium">Data<input v-model="date" type="date" class="input mt-1 block min-h-12 w-full min-w-44" @change="loadAgenda" /></label>
+            <button type="button" class="btn-secondary min-h-12" :disabled="!profile || profile.developmentMode || loadingAgenda" @click="loadAgenda">Atualizar agenda</button>
+          </div>
         </div>
         <div v-if="profile?.developmentMode" class="rounded-2xl bg-white p-8 text-center text-slate-600">A agenda aparecerá aqui quando a integração Stenci for habilitada.</div>
         <div v-else-if="loadingAgenda" class="rounded-2xl bg-white p-8 text-center text-slate-500">Carregando agenda…</div>
@@ -45,16 +48,30 @@
                     <span class="physio-session-description">{{ session.schedule_name }}<span v-if="session.end_estimated"> · Fim previsto{{ session.end_source === 'default_45' ? ' (45 min)' : ' pelo intervalo anterior' }}</span></span>
                   </span>
                   <span class="physio-session-aside">
-                    <span class="physio-session-state"><span class="physio-session-access" :class="session.access">{{ sessionAccessLabel[session.access] }}</span><span class="physio-session-count">{{ session.items.length }} {{ session.items.length === 1 ? 'paciente' : 'pacientes' }}</span></span>
+                    <span class="physio-session-state"><span class="physio-session-access" :class="session.access">{{ session.accessLabel }}</span><span class="physio-session-count">{{ session.items.length }} {{ session.items.length === 1 ? 'paciente' : 'pacientes' }}</span></span>
                     <svg class="physio-session-chevron" :class="{'is-expanded':expandedSessions.has(session.id)}" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
                   </span>
                 </button>
               </h3>
             </header>
             <div v-if="expandedSessions.has(session.id)" :id="`session-patients-${session.number}`" class="physio-patients-grid">
-              <component :is="session.canOpen ? RouterLink : 'article'" v-for="appointment in session.items" :key="appointment.id" :to="session.canOpen ? {path:appPath(`/modo-fisio/atendimentos/${appointment.id}`),query:{date}} : undefined" class="physio-patient-card" :class="{'is-locked':!session.canOpen}" :aria-disabled="session.canOpen ? undefined : 'true'" :aria-label="session.canOpen ? `Abrir atendimento de ${appointment.patient_name}` : `${appointment.patient_name} · ${sessionAccessLabel[session.access]}`">
+              <component v-for="appointment in session.items" :key="appointment.id"
+                :is="cardAction(session.canOpen, appointment.status) === 'open' ? RouterLink : cardAction(session.canOpen, appointment.status) ? 'button' : 'article'"
+                :type="['start', 'miss'].includes(cardAction(session.canOpen, appointment.status) || '') ? 'button' : undefined"
+                :to="cardAction(session.canOpen, appointment.status) === 'open' ? appointmentRoute(appointment.id, date) : undefined"
+                class="physio-patient-card text-left" :class="{'is-locked':!cardAction(session.canOpen, appointment.status)}"
+                :aria-disabled="cardAction(session.canOpen, appointment.status) ? undefined : 'true'"
+                :aria-label="cardLabel(session.canOpen, appointment)"
+                @click="requestAppointmentAction(session, appointment)">
                 <div class="physio-patient-card-main"><h4>{{ appointment.patient_name }}</h4><p>{{ appointment.insurance_name || 'Convênio não informado' }}<span v-if="appointment.session_progress"> · Sessão {{ appointment.session_progress.current }}/{{ appointment.session_progress.total }}<b v-if="appointment.session_progress.final"> · Última sessão prevista</b></span></p></div>
-                <div class="physio-patient-card-footer"><PhysioAppointmentStatus :status="appointment.status" /><span v-if="session.canOpen" class="physio-patient-open" aria-hidden="true">Abrir <span>›</span></span><svg v-else aria-hidden="true" class="physio-patient-lock" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></div>
+                <div class="physio-patient-card-footer flex-wrap">
+                  <PhysioAppointmentStatus :status="appointment.status" />
+                  <span v-if="cardAction(session.canOpen, appointment.status)" class="physio-patient-open">
+                    {{ cardActionLabel(appointment.status) }} <span aria-hidden="true">›</span>
+                  </span>
+                  <span v-else-if="session.canOpen && appointment.status === 'confirmed'" class="text-xs text-slate-600">Aguardando liberação da recepção</span>
+                  <svg v-else aria-hidden="true" class="physio-patient-lock" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+                </div>
               </component>
             </div>
           </section>
@@ -96,21 +113,34 @@
         </form>
         <div v-if="profile?.developmentMode" class="rounded-2xl bg-white p-8 text-center text-slate-600">A produção será exibida aqui quando a conexão Stenci for habilitada.</div>
         <div v-if="production" class="space-y-4">
-          <div class="grid gap-3 sm:grid-cols-3">
-            <div class="rounded-2xl bg-white p-5 shadow-sm"><p class="text-sm text-slate-500">Atendimentos</p><p class="mt-1 text-3xl font-semibold">{{ production.totals.appointments }}</p></div>
+          <div class="grid gap-3 sm:grid-cols-2">
             <div class="rounded-2xl bg-white p-5 shadow-sm"><p class="text-sm text-slate-500">Finalizados no Stenci</p><p class="mt-1 text-3xl font-semibold">{{ production.totals.completed }}</p></div>
-            <div class="rounded-2xl bg-white p-5 shadow-sm"><p class="text-sm text-slate-500">Sessões</p><p class="mt-1 text-3xl font-semibold">{{ production.totals.sessions }}</p></div>
+            <div class="rounded-2xl bg-white p-5 shadow-sm"><p class="text-sm text-slate-500">Sessões de fisioterapia finalizadas</p><p class="mt-1 text-3xl font-semibold">{{ production.totals.sessions }}</p></div>
           </div>
           <div class="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
             <div class="flex flex-wrap items-center justify-between gap-3"><h3 class="font-semibold">Produção por dia</h3><button class="min-h-12 rounded-xl border border-slate-300 px-5 font-semibold" :disabled="!production.days.length" @click="shareProduction">Encaminhar resumo</button></div>
-            <div v-if="production.days.length" class="mt-4 divide-y divide-slate-100"><div v-for="day in production.days" :key="day.date" class="grid grid-cols-[1fr_repeat(3,auto)] gap-3 py-3 text-sm"><b>{{ simpleDate(day.date) }}</b><span>{{ day.appointments }} atend.</span><span>{{ day.completed }} final.</span><span>{{ day.sessions }} sessões</span></div></div>
+            <div v-if="production.days.length" class="mt-4 divide-y divide-slate-100"><div v-for="day in production.days" :key="day.date" class="grid grid-cols-[1fr_repeat(2,auto)] gap-3 py-3 text-sm"><b>{{ simpleDate(day.date) }}</b><span>{{ day.completed }} final.</span><span>{{ day.sessions }} sessões</span></div></div>
             <p v-else class="mt-4 text-sm text-slate-500">Sem registros no período coletado.</p>
           </div>
           <p class="text-xs text-slate-500">O resumo considera os dados coletados das agendas do Stenci e pode não incluir dias ainda não coletados.</p>
         </div>
       </section>
-      <PhysioSettings v-if="profile && settingsOpened" v-show="activeTab === 'configuracoes'" class="mt-5" :schedules="profile.schedules || []" :sessions="sessions" :date="date" :loading="loadingAgenda" :load-error="agendaError" :development-mode="profile.developmentMode" @load-date="loadSettingsDate" />
+      <PhysioSettings v-if="profile && settingsOpened" v-show="activeTab === 'configuracoes'" class="mt-5" :schedules="profile.schedules || []" :sessions="sessions" :date="date" :loading="loadingAgenda" :load-error="agendaError" :development-mode="profile.developmentMode" :can-send="!isPreview" @load-date="loadSettingsDate" />
     </div>
+    <ListDetailDialog :open="Boolean(pendingAction)" :title="pendingAction?.action === 'miss' ? 'Informar falta?' : 'Iniciar atendimento?'" @close="closeAppointmentAction">
+      <template v-if="pendingAction">
+        <p v-if="pendingAction.action === 'miss'">Deseja registrar a falta de <strong>{{ pendingAction.name }}</strong> no Stenci?</p>
+        <p v-else>Deseja iniciar o atendimento de <strong>{{ pendingAction.name }}</strong>?</p>
+        <p v-if="pendingAction.action === 'miss' && selectedAppointment && !missWindowOpen" class="mt-3 text-sm text-gray-700">Você pode registrar a falta após o término do horário agendado.</p>
+        <p v-if="actionError" class="mt-3 text-sm text-red-700" role="alert">{{ actionError }}</p>
+      </template>
+      <template #footer>
+        <button type="button" class="btn-secondary" :disabled="submittingAction" @click="closeAppointmentAction">Cancelar</button>
+        <button type="button" class="btn-primary" :disabled="!canConfirmAction || submittingAction" @click="confirmAppointmentAction">
+          {{ submittingAction ? 'Registrando…' : pendingAction?.action === 'miss' ? 'Sim, informar falta' : 'Sim, iniciar' }}
+        </button>
+      </template>
+    </ListDetailDialog>
   </main>
 </template>
 
@@ -124,8 +154,9 @@ import { useAuthUser } from '@/composables/useAuthUser'
 import { userHome } from '@/utils/userHome'
 import PhysioPreviewBanner from '@/components/PhysioPreviewBanner.vue'
 import PhysioAppointmentStatus from '@/components/PhysioAppointmentStatus.vue'
+import ListDetailDialog from '@/components/ListDetailDialog.vue'
 import PhysioSettings from './PhysioSettings.vue'
-import {physioTime as time, sessionAccess, sessionAccessLabel, type PhysioAppointment, type PhysioSession} from '@/utils/physioAgenda'
+import {physioTime as time, physioTimestamp, sessionAccess, canAccessEvolution, evolutionAccessLabel, defaultEvolutionAccessPolicy, type PhysioAppointment, type PhysioSession, type PhysioEvolutionAccessPolicy} from '@/utils/physioAgenda'
 import {usePhysioClock} from '@/composables/usePhysioClock'
 
 type Patient = { external_id: string; full_name: string; cpf?: string | null; birth_date?: string | null; appointments: Array<{ id: string; date: string; schedule: string; startAt: string; status: string; isSession: boolean }> }
@@ -141,9 +172,10 @@ const settingsOpened = ref(false)
 const profile = ref<any>(null)
 const appointments = ref<PhysioAppointment[]>([])
 const sessions = ref<PhysioSession[]>([])
+const evolutionPolicy = ref<PhysioEvolutionAccessPolicy>(defaultEvolutionAccessPolicy)
 const expandedSessions = ref(new Set<string>())
 const clock = usePhysioClock(() => { if(profile.value) void loadAgenda() })
-const agendaSessions = computed(() => sessions.value.map(session=>({...session,access:sessionAccess(session,date.value,clock.now.value),canOpen:profile.value?.adminPreview === true || sessionAccess(session,date.value,clock.now.value) === 'current'})))
+const agendaSessions = computed(() => sessions.value.map(session=>{const access=sessionAccess(session,date.value,clock.now.value),canOpen=profile.value?.adminPreview === true || canAccessEvolution(sessions.value,session,date.value,clock.now.value,evolutionPolicy.value);return{...session,access,canOpen,accessLabel:profile.value?.adminPreview===true?'Visualização administrativa':evolutionAccessLabel(access,canOpen,evolutionPolicy.value)}}))
 const date = ref(typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : localDate())
 let agendaRequest = 0
 let agendaAbort: AbortController | undefined
@@ -160,6 +192,22 @@ const production = ref<Production | null>(null)
 const loadingProduction = ref(false)
 const message = ref('')
 const error = ref('')
+const pendingAction = ref<{ id: string; name: string; date: string; sessionId: string; action: 'start' | 'miss' } | null>(null)
+const submittingAction = ref(false)
+const actionError = ref('')
+const selectedAppointment = computed(() => {
+  const selected = pendingAction.value
+  if (!selected || selected.date !== date.value) return null
+  return agendaSessions.value.find(session => session.id === selected.sessionId && session.canOpen)?.items
+    .find(item => item.id === selected.id && item.status === (selected.action === 'miss' ? 'scheduled' : 'waiting'))
+})
+const missWindowOpen = computed(() => {
+  const item = selectedAppointment.value, now = clock.now.value
+  if (!item || now === null) return false
+  const end = physioTimestamp(item.endDate)
+  return Number.isFinite(end) && end >= physioTimestamp(item.startDate) && end <= now
+})
+const canConfirmAction = computed(() => Boolean(selectedAppointment.value && (pendingAction.value?.action !== 'miss' || missWindowOpen.value)))
 
 function localDate() {
   const values = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
@@ -167,6 +215,62 @@ function localDate() {
   return `${get('year')}-${get('month')}-${get('day')}`
 }
 const errorText = (cause: unknown, fallback: string) => (cause as any).response?.data?.error || fallback
+function appointmentRoute(id: string, appointmentDate: string) {
+  return { path: appPath(`/modo-fisio/atendimentos/${id}`), query: { date: appointmentDate } }
+}
+function cardAction(inWindow: boolean, status: string | null) {
+  if (!inWindow) return null
+  if (profile.value?.adminPreview || status === 'in_attendance' || status === 'finished') return 'open'
+  if (status === 'waiting') return 'start'
+  return status === 'scheduled' ? 'miss' : null
+}
+function cardActionLabel(status: string) {
+  if (profile.value?.adminPreview) return 'Abrir'
+  if (status === 'waiting') return 'Iniciar atendimento'
+  if (status === 'scheduled') return 'Informar falta'
+  return status === 'finished' ? 'Consultar evolução' : 'Preparar evolução'
+}
+function cardLabel(inWindow: boolean, appointment: PhysioAppointment) {
+  const action = cardAction(inWindow, appointment.status)
+  if (action === 'start') return `Iniciar atendimento de ${appointment.patient_name}`
+  if (action === 'miss') return `Informar falta de ${appointment.patient_name}`
+  if (action === 'open') return `Abrir atendimento de ${appointment.patient_name}`
+  if (inWindow && appointment.status === 'confirmed') return `${appointment.patient_name} · Aguardando liberação da recepção`
+  return appointment.patient_name
+}
+function requestAppointmentAction(session: PhysioSession & { canOpen: boolean }, appointment: PhysioAppointment) {
+  const action = cardAction(session.canOpen, appointment.status)
+  if (submittingAction.value || (action !== 'start' && action !== 'miss')) return
+  actionError.value = ''
+  pendingAction.value = { id: appointment.id, name: appointment.patient_name, date: date.value, sessionId: session.id, action }
+}
+function closeAppointmentAction() {
+  if (!submittingAction.value) pendingAction.value = null
+}
+async function confirmAppointmentAction() {
+  const selected = pendingAction.value
+  if (!selected || !canConfirmAction.value || submittingAction.value) return
+  const missed = selected.action === 'miss'
+  const expectedStatus = missed ? 'missed' : 'in_attendance'
+  submittingAction.value = true
+  actionError.value = ''
+  try {
+    const response = await api.post(`/physio/agenda/${encodeURIComponent(selected.id)}/${selected.action}`, { confirmed: true }, { params: { date: selected.date }, timeout: 65000 })
+    if (response.data.appointmentStatus !== expectedStatus) throw new Error('Situação sem confirmação')
+    pendingAction.value = null
+    if (missed) {
+      for (const item of [...appointments.value, ...sessions.value.flatMap(session => session.items)]) {
+        if (item.id === selected.id) item.status = expectedStatus
+      }
+      message.value = 'Falta registrada no Stenci.'
+    } else await router.push(appointmentRoute(selected.id, selected.date))
+  } catch (cause) {
+    actionError.value = errorText(cause, missed ? 'Não foi possível confirmar a falta. Atualize a agenda e confira a situação.'
+      : 'Não foi possível confirmar o início. Atualize a agenda e confira a situação.')
+  } finally {
+    submittingAction.value = false
+  }
+}
 async function loadAgenda() {
   if (profile.value?.developmentMode) return
   const request = ++agendaRequest, selectedDate = date.value
@@ -177,7 +281,7 @@ async function loadAgenda() {
   clock.invalidate()
   agendaError.value = ''
   error.value = ''
-  try { const {data} = await api.get('/physio/agenda', { params: { date: selectedDate }, signal:controller.signal }); if(request !== agendaRequest)return; appointments.value=data.items; sessions.value=data.sessions || []; clock.sync(data.server_time) }
+  try { const {data} = await api.get('/physio/agenda', { params: { date: selectedDate }, signal:controller.signal }); if(request !== agendaRequest)return; appointments.value=data.items; sessions.value=data.sessions || []; evolutionPolicy.value=data.evolution_access_policy||defaultEvolutionAccessPolicy; clock.sync(data.server_time) }
   catch (cause) { if(request !== agendaRequest || (cause as any).code==='ERR_CANCELED')return; appointments.value=[]; sessions.value=[]; agendaError.value = errorText(cause, 'Não foi possível carregar a agenda.'); error.value = agendaError.value }
   finally { if(request === agendaRequest)loadingAgenda.value = false }
 }
@@ -207,7 +311,7 @@ async function loadProduction() {
 async function shareProduction() {
   if (!production.value) return
   const report = production.value
-  const text = [`Produção de ${profile.value?.professionalName || 'Fisioterapia'}`, `Período: ${simpleDate(report.start)} a ${simpleDate(report.end)}`, `Atendimentos: ${report.totals.appointments}`, `Finalizados: ${report.totals.completed}`, `Sessões: ${report.totals.sessions}`, '', ...report.days.map((day) => `${simpleDate(day.date)}: ${day.appointments} atendimentos, ${day.completed} finalizados, ${day.sessions} sessões`)].join('\n')
+  const text = [`Produção de ${profile.value?.professionalName || 'Fisioterapia'}`, `Período: ${simpleDate(report.start)} a ${simpleDate(report.end)}`, `Atendimentos finalizados: ${report.totals.completed}`, `Sessões de fisioterapia finalizadas: ${report.totals.sessions}`, '', ...report.days.map((day) => `${simpleDate(day.date)}: ${day.completed} atendimentos finalizados, ${day.sessions} sessões de fisioterapia`)].join('\n')
   try {
     if (navigator.share) await navigator.share({ title: 'Relatório de produção — Realmed', text })
     else if (navigator.clipboard) { await navigator.clipboard.writeText(text); message.value = 'Resumo copiado. Você pode colar e encaminhar pelo aplicativo desejado.' }

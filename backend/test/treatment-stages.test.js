@@ -34,6 +34,17 @@ test('workflow stages unlock only after every prior stage is completed',()=>{
  const readyForBilling={...allBeforeDocs,workflow_stages:JSON.stringify({reception:{completed_at:'now'},central:{completed_at:'now'},documents:{completed_at:'now'},authorization:{completed_at:'now'}})};
  assert.doesNotThrow(()=>assertStagePrerequisites(readyForBilling,'billing','COMPLETED'));
  assert.doesNotThrow(()=>assertStagePrerequisites({...p,continuation_of_id:12},'central',undefined));
+ assert.doesNotThrow(()=>assertStagePrerequisites({...p,legacy_continuation:1},'central',undefined));
+});
+
+test('legacy continuation completes and protects the prior evaluation without inventing a record',()=>{
+ const continuity=require('../services/guideContinuity');
+ const legacy={legacy_continuation:1};
+ assert.equal(continuity.isContinuation(legacy),true);
+ assert.equal(continuity.isContinuation({continuation_of_id:7}),true);
+ assert.equal(continuity.isContinuation({}),false);
+ assert.throws(()=>continuity.assertOriginalEvaluation(legacy),e=>e.status===409&&/somente leitura/.test(e.message));
+ assert.doesNotThrow(()=>assertStagePrerequisites({...legacy,...closed('reception')},'central',undefined));
 });
 test('reopening a prior stage requires later completed stages to be reopened first',()=>{
  const p={workflow_stages:JSON.stringify({reception:{completed_at:'now'},central:{completed_at:'now'},documents:{completed_at:'now'},authorization:{completed_at:'now'}})};

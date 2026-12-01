@@ -1,5 +1,9 @@
 # Agendamento online de avaliações — 13/11/2026
 
+## Três unidades — decisão de 26/11/2026
+
+O pedido atual inclui Matriz, Hauer e Tatuquara e substitui o limite histórico à Matriz descrito abaixo. O administrador seleciona as agendas e os endereços por unidade. O catálogo mantém o local Stenci de cada agenda; `placeId` limita disponibilidade, plano, proposta e gravação à unidade escolhida. Endereço ausente impede proposta confirmável e não é substituído pelo de outra unidade. As consultas do portal também respeitam a escolha; sua confirmação continua indisponível. API WhatsApp documentada no contrato 1.4.0. Nenhuma agenda entra automaticamente por nome, rodízio ou vínculo profissional.
+
 ## Consulta da agenda e layout ampliado — 13/11/2026
 
 Por escolha explícita do usuário, selecionar a agenda Stenci **Avaliação**, da **Realmed Matriz**, identificador `64df712e7859670b029747fb` (usuário informou Helen como fisioterapeuta). O catálogo consultado confirma nome, unidade e identificador; não usar a agenda de avaliação do Hauer nem agendas de sessões. Conexão institucional autorizada, serviço Avaliação Inicial (Ambulatorial) e planos explicitamente vinculados ao serviço/agenda no Stenci. Configuração aplicada pela API privada com revisão e auditoria.
@@ -10,7 +14,7 @@ No computador, composição de até 1280 px, introdução lateral, formulário a
 
 ## Entrega desta versão
 
-Rota pública `/agendar-avaliacao`, sem autenticação, em quatro passos: CPF/conferência do nascimento, dados do paciente, data/horário e revisão. Implementados consultas e preparação; **a confirmação de reserva está indisponível na interface e na API**, independentemente de flags enviadas pelo cliente ou configuração. Não se cria paciente, agendamento, solicitação para recepção ou tratamento local nesta versão.
+Rota pública `/agendar-avaliacao` em quatro passos: CPF/conferência do nascimento, dados do paciente, data/horário e revisão. Nas agendas habilitadas, a confirmação usa o mesmo conector de avaliações do WhatsApp. A recepção recebe um novo tratamento após a confirmação e a conferência da reserva no Stenci.
 
 Configuração em menu do usuário → Configurações → Agendamento online, exclusiva para administradores ativos, com revalidação do perfil no banco. Selecionar explicitamente agendas de avaliação da Realmed Matriz, serviço, convênios/planos aceitos e obrigatoriedade de carteirinha/validade. Horizonte de 1 a 90 dias (padrão 30), endereço e contato. Nenhuma agenda é selecionada automaticamente; não consultar rodízio ou agendas vinculadas ao fisio para descobrir participantes.
 
@@ -48,17 +52,24 @@ Públicas em `/api/public/evaluation-booking`:
 | Dados e convênios | POST `/catalogs` | Exige contexto verificado |
 | Preparar dados | POST `/details` | Valida e mantém somente em memória |
 | Horários | POST `/availability` | Data e grade mínima sem dados de terceiros |
-| Confirmar | POST `/confirm` | 503 `BOOKING_WRITE_CONTRACT_PENDING`, nenhuma operação externa |
-| Resultado | POST `/result` | `not_submitted`, sem protocolo fictício |
+| Revisar | POST `/quote` | Confere horário, tabela e unidade sem reservar. A proposta vence em três minutos. |
+| Confirmar | POST `/confirm` | Exige o token da proposta, contexto verificado e aceite. Confere a reserva no Stenci e registra o tratamento. |
+| Resultado | POST `/result` | Protocolo da confirmação ou indicação de que ainda exige conferência. |
 | Limpar | DELETE `/context` | Descarta dados temporários |
 
 Privadas em `/api/evaluation-booking`: GET/PUT `/config` e POST `/options`. Migration `20261113000001_evaluation_booking` cria configuração e auditoria; sem alteração de pacientes ou tratamentos.
 
-## Contratos pendentes e critério para habilitar a confirmação
+## Portal público e integração autenticada do parceiro — revisão 26/11
+
+O HAR de 26/11 comprovou cadastro integrado, consulta de preços e duplicidade de posição na concorrência. Os dois canais compartilham o conector, a trava Realmed por posição e a validação de pedido/recibo. A vaga precisa ser uma posição integral de 20 minutos, com preço retornado pelo Stenci. A disponibilidade é conferida antes e após a escrita. Uma gravação incerta permanece bloqueada para conferência da recepção. A exclusividade atômica entre a Realmed e todos os operadores do Stenci ainda não foi comprovada.
+
+Após a reconciliação, o registro durável e o tratamento são persistidos na mesma transação Realmed. O vínculo combina a filial com o ID do agendamento. O tratamento começa em Recepção, com a data confirmada, e uma repetição do mesmo resultado reutiliza o vínculo.
+
+## Critérios históricos para habilitar a confirmação pública
 
 Receber HAR de cadastro de paciente com convênio/plano/carteirinha, criação da avaliação para paciente existente, resposta de confirmação, consulta confiável da reserva após interrupção e conflito quando outro operador ocupa a vaga. Precisamos validar o comportamento real de concorrência com a recepção no Stenci.
 
-Somente após esses contratos: implementar registro durável de operações e chave de idempotência, referência do paciente recém-criado para reutilização, reconciliação antes de qualquer reenvio ambíguo, reconsulta de disponibilidade/antecedência e recibo com protocolo confirmado. Esses cenários de escrita real ainda **não foram implementados nem validados**; repetir `/confirm` hoje apenas repete a recusa segura, não comprova idempotência do fornecedor. Não habilitar por simples variável de ambiente/configuração. Alterações/cancelamentos pela recepção, sem mensagens externas automáticas.
+A confirmação é habilitada pelo servidor quando a configuração e a conexão estão disponíveis. Alterações e cancelamentos de avaliações são tratados pela recepção.
 
 ## Verificação
 

@@ -1,0 +1,1089 @@
+{
+  "info": {
+    "name": "Realmed — APIs WhatsApp",
+    "description": "Chamadas do parceiro à Realmed. Criar usuário do tipo API e selecionar endpoints antes do login. Sem credenciais reais.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "api_base",
+      "value": "https://realmedapi.qyvia.com.br"
+    },
+    {
+      "key": "api_username",
+      "value": ""
+    },
+    {
+      "key": "api_password",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "booking_context",
+      "value": ""
+    },
+    {
+      "key": "quote_token",
+      "value": ""
+    },
+    {
+      "key": "patient_context",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "GET /api/integrations/whatsapp/v1/health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/health",
+        "description": "Verifica credencial, versão, unidade, relógio e fuso"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/capabilities",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/capabilities",
+        "description": "Informa capacidades habilitadas e lacunas conhecidas"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/appointments/scheduled",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/appointments/scheduled?from=2026-12-01&days=2",
+        "description": "Lista agendamentos que aguardam confirmação"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/appointments/confirmed",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/appointments/confirmed?from=2026-12-01&days=1",
+        "description": "Lista confirmados elegíveis ao lembrete"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/appointments/{appointmentId}/status",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "acao-exemplo-001"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/appointments/{{appointmentId}}/status",
+        "description": "Confirma ou cancela um agendamento observado",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-12-01\",\n  \"scheduleId\": \"<scheduleId recebido na consulta anterior>\",\n  \"status\": \"scheduled\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/appointments/{appointmentId}/reschedule",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "acao-exemplo-001"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/appointments/{{appointmentId}}/reschedule",
+        "description": "Remarca na mesma agenda ou move para outra preservando o original no histórico",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-12-01\",\n  \"scheduleId\": \"<scheduleId recebido na consulta anterior>\",\n  \"targetScheduleId\": \"<targetScheduleId recebido na consulta anterior>\",\n  \"professionalId\": \"<professionalId recebido na consulta anterior>\",\n  \"startDate\": \"2026-11-25T09:00\",\n  \"endDate\": \"2026-11-25T09:01\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/operations/{operationKey}",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/operations/{{operationKey}}",
+        "description": "Consulta uma escrita sem repeti-la após timeout"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/absence-batches",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-batches",
+        "description": "Cria ou recupera o lote diário de pacientes com faltas consecutivas",
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/absence-batches/{batchId}",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-batches/{{batchId}}",
+        "description": "Consulta totais e cobertura do lote"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/absence-batches/{batchId}/items",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-batches/{{batchId}}/items",
+        "description": "Lista casos tokenizados para contato"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/absence-cases/{caseToken}/response",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-cases/{{caseToken}}/response",
+        "description": "Registra a resposta estruturada do paciente",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"choice\": \"CONTINUE_TREATMENT\",\n  \"externalEventId\": \"whatsapp-evento-exemplo-001\",\n  \"text\": \"<text>\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/absence-cases/{caseToken}/resumption",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-cases/{{caseToken}}/resumption",
+        "description": "Retorna faltas, futuros e padrão habitual do paciente"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/absence-cases/{caseToken}/availability",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-cases/{{caseToken}}/availability",
+        "description": "Consulta horários exatos e alternativas reais",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"keepUsualDays\": true,\n  \"weekdays\": [\n    \"MONDAY\"\n  ],\n  \"preferredTime\": \"<preferredTime>\",\n  \"horizonDays\": 30\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/absence-cases/{caseToken}/book",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "acao-exemplo-001"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-cases/{{caseToken}}/book",
+        "description": "Cria exatamente as reposições confirmadas",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"appointments\": [\n    {\n      \"sourceAppointmentId\": \"<sourceAppointmentId recebido na consulta anterior>\",\n      \"sourceDate\": \"2026-12-01\",\n      \"sourceScheduleId\": \"<sourceScheduleId recebido na consulta anterior>\",\n      \"targetScheduleId\": \"<targetScheduleId recebido na consulta anterior>\",\n      \"professionalId\": \"<professionalId recebido na consulta anterior>\",\n      \"startDate\": \"2026-11-25T09:00\",\n      \"endDate\": \"2026-11-25T09:01\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/completion-batches",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/completion-batches",
+        "description": "Cria ou recupera lote de ciclos explicitamente concluídos",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-12-01\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/completion-batches/{batchId}",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/completion-batches/{{batchId}}",
+        "description": "Consulta totais do lote de pesquisa"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/completion-batches/{batchId}/items",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/completion-batches/{{batchId}}/items",
+        "description": "Lista pacientes tokenizados para pesquisa"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/completion-cases/{caseToken}/response",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/completion-cases/{{caseToken}}/response",
+        "description": "Registra a pesquisa final",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"structureRating\": 1,\n  \"serviceRating\": 1,\n  \"professionalsRating\": 1,\n  \"overallRating\": 1,\n  \"wouldRecommend\": 1,\n  \"comment\": \"<comment>\",\n  \"externalEventId\": \"whatsapp-evento-exemplo-001\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/campaigns/{campaignId}/recipients",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/campaigns/{{campaignId}}/recipients?revision=1",
+        "description": "Retorna mensagem e público congelado da revisão aprovada"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/schedule-blocks",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "acao-exemplo-001"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/schedule-blocks",
+        "description": "Cria um bloqueio técnico em período livre",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"targetScheduleId\": \"<targetScheduleId recebido na consulta anterior>\",\n  \"professionalId\": \"<professionalId recebido na consulta anterior>\",\n  \"startDate\": \"2026-11-25T09:00\",\n  \"endDate\": \"2026-11-25T09:01\",\n  \"notes\": \"<notes>\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "DELETE /api/integrations/whatsapp/v1/schedule-blocks/{appointmentId}",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "acao-exemplo-001"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/schedule-blocks/{{appointmentId}}",
+        "description": "Remove e reconcilia um bloqueio existente",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-12-01\",\n  \"scheduleId\": \"<scheduleId recebido na consulta anterior>\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/schedule-block-plans",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/schedule-block-plans",
+        "description": "Lista planejamentos aguardando tratamento dos pacientes"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/patients",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/schedule-block-plans/{{planId}}/patients",
+        "description": "Lista pacientes congelados no planejamento"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/patients/{caseToken}/response",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/schedule-block-plans/{{planId}}/patients/{{caseToken}}/response",
+        "description": "Registra a escolha individual do paciente",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"choice\": \"SUBSTITUTE\",\n  \"externalEventId\": \"whatsapp-evento-exemplo-001\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/patients/{caseToken}/options",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/schedule-block-plans/{{planId}}/patients/{{caseToken}}/options",
+        "description": "Consulta opções reais para remarcação ou troca de profissional",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"mode\": \"SUBSTITUTE\",\n  \"dates\": [\n    \"2026-12-01\"\n  ],\n  \"scheduleIds\": [\n    \"<item>\"\n  ],\n  \"weekdays\": [\n    \"SUNDAY\"\n  ],\n  \"preferredTime\": \"<preferredTime>\",\n  \"horizonDays\": 60\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/patients/{caseToken}/reschedule",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "acao-exemplo-001"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/schedule-block-plans/{{planId}}/patients/{{caseToken}}/reschedule",
+        "description": "Remarca ou transfere o paciente e reconcilia o Stenci",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"targetScheduleId\": \"<targetScheduleId recebido na consulta anterior>\",\n  \"professionalId\": \"<professionalId recebido na consulta anterior>\",\n  \"startDate\": \"2026-11-25T09:00\",\n  \"endDate\": \"2026-11-25T09:01\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/patients/{caseToken}/resolve",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/schedule-block-plans/{{planId}}/patients/{{caseToken}}/resolve",
+        "description": "Confere uma solução executada manualmente no Stenci",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"resolution\": \"MANUAL_RESCHEDULE\",\n  \"targetAppointmentId\": \"<targetAppointmentId recebido na consulta anterior>\",\n  \"targetDate\": \"2026-12-01\",\n  \"targetScheduleId\": \"<targetScheduleId recebido na consulta anterior>\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/schedule-block-plans/{planId}/finalize",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Idempotency-Key",
+            "value": "acao-exemplo-001"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/schedule-block-plans/{{planId}}/finalize",
+        "description": "Bloqueia somente depois que o período estiver sem pacientes"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/settings",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/settings",
+        "description": "Consulta parâmetros salvos na Realmed"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/locations",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/locations",
+        "description": "Lista locais Stenci e endereços configurados"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/holidays",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/holidays?from=2026-12-01&advanceDays=10",
+        "description": "Lista feriados ativos no horizonte; não altera a agenda"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/absence-cases/{caseToken}/contact",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-cases/{{caseToken}}/contact",
+        "description": "Registra quando a Omnvye enviou o contato de faltas",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"externalEventId\": \"whatsapp-evento-exemplo-001\",\n  \"sentAt\": \"2026-12-01T09:00:00-03:00\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/absence-followups",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-followups?page=1&pageSize=100",
+        "description": "Lista contatos de faltas que aguardam resposta; não se aplica à confirmação da agenda"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/absence-cases/{caseToken}/future-appointments",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-cases/{{caseToken}}/future-appointments",
+        "description": "Reconsulta no Stenci os agendamentos futuros ativos do mesmo paciente"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/absence-cases/{caseToken}/cancel-future",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "acao-exemplo-001"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-cases/{{caseToken}}/cancel-future",
+        "description": "Cancela somente sessões selecionadas após desistência explícita, preservando o histórico",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"confirmed\": true,\n  \"appointments\": [\n    {\n      \"appointmentId\": \"<appointmentId recebido na consulta anterior>\",\n      \"date\": \"2026-12-01\",\n      \"scheduleId\": \"<scheduleId recebido na consulta anterior>\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/conversion-candidates",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/conversion-candidates?date=2026-12-01&page=1&pageSize=100",
+        "description": "Lista quem avaliou e não tem sessão posterior; usa exclusivamente Configurações da Realmed"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/evaluations/catalogs",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/evaluations/catalogs",
+        "description": "A03: unidades e opções da avaliação antes de identificar o paciente"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/evaluations/availability",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/evaluations/availability",
+        "description": "A07: horários da unidade escolhida; consulta não reserva vaga nem exige CPF",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-12-01\",\n  \"insuranceKey\": \"<insuranceKey>\",\n  \"placeId\": \"<placeId recebido na consulta anterior>\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/evaluations/identify",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/evaluations/identify",
+        "description": "A12: localizar CPF exato; sem dados existentes antes do nascimento",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cpf\": \"<CPF informado pelo paciente>\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) pm.collectionVariables.set('booking_context', pm.response.json().context);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/evaluations/birth-date",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Booking-Context",
+            "value": "{{booking_context}}"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/evaluations/birth-date",
+        "description": "A14: validar nascimento; cinco falhas por CPF bloqueiam por 15 minutos",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"birthDate\": \"1990-01-01\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/evaluations/details",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Booking-Context",
+            "value": "{{booking_context}}"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/evaluations/details",
+        "description": "A17: preparar dados e unidade em memória; gender obrigatório para paciente novo",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Paciente de exemplo\",\n  \"birthDate\": \"1990-01-01\",\n  \"phone\": \"<celular confirmado com DDD>\",\n  \"gender\": \"female\",\n  \"insuranceKey\": \"<insuranceKey>\",\n  \"placeId\": \"<placeId recebido na consulta anterior>\",\n  \"cardNumber\": \"<cardNumber>\",\n  \"cardExpiry\": \"2030-12-31\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/evaluations/quote",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Booking-Context",
+            "value": "{{booking_context}}"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/evaluations/quote",
+        "description": "A18: reconsultar vaga, profissional e preço na unidade escolhida; proposta por três minutos sem reserva",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-12-01\",\n  \"time\": \"09:00\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/evaluations/book",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Booking-Context",
+            "value": "{{booking_context}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "acao-exemplo-001"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/evaluations/book",
+        "description": "A24–A26: criar cadastro/agendamento e reconciliar; sem repetir POST incerto",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quoteToken\": \"{{quote_token}}\",\n  \"confirmed\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/appointments/{appointmentId}",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/appointments/{{appointmentId}}?date=2026-12-01&scheduleId=%3CscheduleId%20recebido%20na%20consulta%20anterior%3E",
+        "description": "Conferir situação, série e telefone atuais no Stenci antes de enviar"
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/campaigns",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/campaigns?page=1&pageSize=100",
+        "description": "lista campanhas aprovadas dentro do período de envio; consulta pelo parceiro"
+      }
+    },
+    {
+      "name": "POST /api/auth/login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/auth/login",
+        "description": "Obtém token de acesso com usuário do tipo API",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{api_username}}\",\n  \"password\": \"{{api_password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) { const data = pm.response.json(); if (data.user?.accountType === \"API\") pm.collectionVariables.set(\"token\", data.token); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/appointments/{appointmentId}/availability",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/appointments/{{appointmentId}}/availability",
+        "description": "C34: consulta vagas para remarcar na mesma agenda, profissional e plano; sem gravação",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-12-01\",\n  \"scheduleId\": \"<scheduleId recebido na consulta anterior>\",\n  \"dates\": [\n    \"2026-12-01\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/appointments/{appointmentId}/replacements",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "acao-exemplo-001"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/appointments/{{appointmentId}}/replacements",
+        "description": "Registra a remarcação de uma origem ativa e repõe no final da mesma série, ou repõe uma ocorrência já registrada",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sourceDate\": \"2026-12-01\",\n  \"sourceScheduleId\": \"<sourceScheduleId recebido na consulta anterior>\",\n  \"targetScheduleId\": \"<targetScheduleId recebido na consulta anterior>\",\n  \"professionalId\": \"<professionalId recebido na consulta anterior>\",\n  \"startDate\": \"2026-12-01T09:00\",\n  \"endDate\": \"2026-12-01T09:20\",\n  \"sourceStatus\": \"rescheduled\",\n  \"confirmed\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/holiday-notifications",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/holiday-notifications?date=2026-12-01&placeId=%3CplaceId%20recebido%20na%20consulta%20anterior%3E",
+        "description": "Lista diretamente os pacientes que devem receber aviso de fechamento no dia consultado"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/appointments/{appointmentId}/replacement-options",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/appointments/{{appointmentId}}/replacement-options",
+        "description": "Consulta a série completa e propõe vagas no final pelo padrão habitual",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-12-01\",\n  \"scheduleId\": \"<scheduleId recebido na consulta anterior>\",\n  \"weekdays\": [\n    \"SUNDAY\"\n  ],\n  \"preferredTime\": \"<preferredTime>\",\n  \"horizonDays\": 60\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/absence-cases/{caseToken}/replacement-options",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-cases/{{caseToken}}/replacement-options",
+        "description": "Planeja as reposições das faltas agrupando origens pela série Stenci completa",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"weekdays\": [\n    \"SUNDAY\"\n  ],\n  \"preferredTime\": \"<preferredTime>\",\n  \"horizonDays\": 60\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/patients/identify",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/patients/identify",
+        "description": "Inicia identificação espontânea por CPF sem revelar existência ou dados do cadastro",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cpf\": \"<CPF informado pelo paciente>\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) pm.collectionVariables.set('patient_context', pm.response.json().context);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/patients/birth-date",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Patient-Context",
+            "value": "{{patient_context}}"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/patients/birth-date",
+        "description": "Valida nascimento antes de disponibilizar o histórico do paciente",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"birthDate\": \"1990-01-01\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/integrations/whatsapp/v1/patients/appointments",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Patient-Context",
+            "value": "{{patient_context}}"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/patients/appointments",
+        "description": "Consulta o histórico completo após validar CPF e nascimento"
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/absence-cases/{caseToken}/contact-events",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/absence-cases/{{caseToken}}/contact-events",
+        "description": "Retorno da Omnvye sobre envio, entrega, leitura, falha ou resposta do paciente",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"externalEventId\": \"whatsapp-evento-exemplo-001\",\n  \"event\": \"SENT\",\n  \"occurredAt\": \"2026-12-01T09:00:00-03:00\",\n  \"messageId\": \"<messageId recebido na consulta anterior>\",\n  \"errorCode\": \"<errorCode>\",\n  \"choice\": \"CONTINUE_TREATMENT\",\n  \"text\": \"<text>\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "POST /api/integrations/whatsapp/v1/patient-notifications/{eventId}/status",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{api_base}}/api/integrations/whatsapp/v1/patient-notifications/{{eventId}}/status",
+        "description": "Retorno do envio da mensagem final de interrupção solicitada pela Realmed",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"externalEventId\": \"whatsapp-evento-exemplo-001\",\n  \"event\": \"SENT\",\n  \"occurredAt\": \"2026-12-01T09:00:00-03:00\",\n  \"messageId\": \"<messageId recebido na consulta anterior>\",\n  \"errorCode\": \"<errorCode>\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

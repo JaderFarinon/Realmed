@@ -43,7 +43,7 @@ function assertActive(process) {
     throw Object.assign(new Error('Este tratamento está na lixeira. Restaure-o antes de continuar.'), {status:409, code:'TREATMENT_ARCHIVED'});
 }
 const fields = {
-  reception: ['patient_id','assessment_date'],
+  reception: ['patient_id','assessment_date','referring_physiotherapist_id'],
   central: ['patient_insurance_id','physiotherapist_id','requesting_doctor_id','expected_start_date','referral_date','medical_diagnosis','cid','requested_sessions','priority','notes','preferred_period','treatment_days','external_source','external_reference'],
   authorization: ['authorized_sessions','authorization_status'],
   treatment: ['performed_sessions','treatment_status','billing_status'],
@@ -61,7 +61,7 @@ const equivalent = (a,b,key) => {
 function assertStagePrerequisites(process, stage, evaluationStatus) {
   for (const prerequisite of prerequisites[stage] || []) {
     const isComplete = prerequisite === 'evaluation'
-      ? Boolean(process?.continuation_of_id) || evaluationStatus === 'COMPLETED'
+      ? require('./guideContinuity').isContinuation(process) || evaluationStatus === 'COMPLETED'
       : Boolean(state(process)[prerequisite]?.completed_at);
     if (!isComplete)
       throw Object.assign(
@@ -95,7 +95,7 @@ async function assertCanReopenStage(trx, process, stage) {
 }
 async function assertStageUnlocked(trx, process, stage, evaluationStatus) {
   assertActive(process);
-  if (prerequisites[stage]?.includes('evaluation') && !process?.continuation_of_id && evaluationStatus === undefined) {
+  if (prerequisites[stage]?.includes('evaluation') && !require('./guideContinuity').isContinuation(process) && evaluationStatus === undefined) {
     const evaluation = await trx('physiotherapy_evaluations')
       .where({ guide_process_id: process.id })
       .select('status')
@@ -116,7 +116,7 @@ async function lockOpen(trx, processId, stage) {
   assertActive(process);
   assertOpen(process, stage);
   await assertStageUnlocked(trx, process, stage);
-  if (['authorization','treatment','billing'].includes(stage)) await require('./centralRequirements').assertComplete(trx,processId);
+  if (['authorization','treatment','billing'].includes(stage)) await require('./centralRequirements').assertComplete(trx,process);
   return process;
 }
 function assertFieldsOpen(process, data) {

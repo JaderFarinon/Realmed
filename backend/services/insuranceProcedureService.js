@@ -4,7 +4,11 @@ function validate(body) {
   const code = String(body.code || "").trim(),
     description = String(body.description || "").trim(),
     type = body.type || "PHYSIOTHERAPY",
-    table_name = String(body.table_name || "TUSS").trim();
+    table_name = String(body.table_name || "TUSS").trim(),
+    recommended = body.authorization_recommended_days === '' || body.authorization_recommended_days == null
+      ? null : Number(body.authorization_recommended_days),
+    maximum = body.authorization_max_days === '' || body.authorization_max_days == null
+      ? null : Number(body.authorization_max_days);
   if (!/^[A-Za-z0-9 .\-/]{3,50}$/.test(code) || !codes.normalize(code))
     throw fail("Informe um código de 3 a 50 caracteres.");
   if (!description || description.length > 255)
@@ -18,6 +22,10 @@ function validate(body) {
     throw fail("Tipo ou tabela inválidos.");
   if (!Array.isArray(body.replaces) || body.replaces.length > 100)
     throw fail("Informe até 100 códigos que este procedimento substitui.");
+  if ((recommended != null && (!Number.isInteger(recommended) || recommended < 1 || recommended > 365)) ||
+      (maximum != null && (!Number.isInteger(maximum) || maximum < 1 || maximum > 365)) ||
+      (recommended != null && maximum != null && recommended > maximum))
+    throw fail("Informe prazos de liberação entre 1 e 365 dias, com o recomendado menor ou igual ao máximo.");
   const replaces = [];
   for (const item of body.replaces) {
     const value = String(item).trim();
@@ -34,6 +42,8 @@ function validate(body) {
     type,
     table_name,
     replaces,
+    authorization_recommended_days: recommended,
+    authorization_max_days: maximum,
     active: body.active !== false && body.active !== 0,
   };
 }
@@ -139,6 +149,8 @@ async function save(db, insurer, body, linkId = null) {
       description: values.description,
       active: values.active,
       source_codes: JSON.stringify(values.replaces),
+      authorization_recommended_days: values.authorization_recommended_days,
+      authorization_max_days: values.authorization_max_days,
     };
     if (id) await trx("insurance_procedures").where({ id }).update(data);
     else
@@ -181,6 +193,22 @@ async function save(db, insurer, body, linkId = null) {
         });
     }
     return (await list(trx, insurer)).find((row) => row.id === id);
+  });
+}
+async function remove(db, insurer, linkId) {
+  return db.transaction(async (trx) => {
+    await trx("insurance_providers").where({ id: insurer }).forUpdate().first("id");
+    const scope = { id: linkId, insurance_provider_id: insurer };
+    const link = await trx("insurance_procedures").where(scope).forUpdate().first("procedure_id");
+    if (!link)
+      throw Object.assign(new Error("Procedimento do convênio não encontrado. Atualize a lista."), { status: 404 });
+    const rate = await trx("insurance_transfer_rates").where({ insurance_procedure_id: linkId }).first("id");
+    if (rate)
+      throw Object.assign(new Error("Este procedimento possui valores de repasse cadastrados. Desative-o para preservar o histórico de repasses."), { status: 409 });
+    await trx("procedure_code_rules")
+      .where({ insurance_provider_id: insurer, target_procedure_id: link.procedure_id, active: true })
+      .update({ active: false });
+    await trx("insurance_procedures").where(scope).delete();
   });
 }
 async function replicate(db, sourceId, destinationIds, procedureIds) {
@@ -267,6 +295,8 @@ async function replicate(db, sourceId, destinationIds, procedureIds) {
             typeof row.source_codes === "string"
               ? row.source_codes
               : JSON.stringify(row.source_codes || []),
+          authorization_recommended_days: row.authorization_recommended_days,
+          authorization_max_days: row.authorization_max_days,
         });
         for (const rule of incoming) {
           // Preserve advanced rule qualifiers; never overwrite a destination's existing rule.
@@ -331,4 +361,4 @@ async function linkExisting(db, insurer, procedureIds) {
     return { linked: pending.length, existing: existing.length };
   });
 }
-module.exports = { validate, list, save, replicate, linkExisting };
+module.exports = { validate, list, save, remove, replicate, linkExisting };

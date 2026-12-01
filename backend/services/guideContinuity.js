@@ -1,12 +1,15 @@
 const released=['AUTHORIZED','SESSION_TOKEN','NOT_REQUIRED'];
 const fail=(message,status=422)=>{throw Object.assign(new Error(message),{status});};
+function isContinuation(process) { return Boolean(process?.continuation_of_id || process?.legacy_continuation); }
+const continuationSQL = '(gp.continuation_of_id IS NOT NULL OR gp.legacy_continuation=1)';
+const consultationWaived = (process, type) => type === 'CONSULTATION_GUIDE' && isContinuation(process);
 function eligible(p) { return released.includes(p.authorization_status)||p.treatment_status==='COMPLETED'||['DELIVERED','BILLED'].includes(p.billing_status); }
 function unfinished(p) { return p.treatment_status!=='COMPLETED'&&!['DELIVERED','BILLED'].includes(p.billing_status)&&!(Number(p.authorized_sessions)>0&&Number(p.performed_sessions)>=Number(p.authorized_sessions)); }
-function assertOriginalEvaluation(process) { if(process?.continuation_of_id) fail('A avaliação desta continuidade é somente leitura. Não é necessário realizar uma nova avaliação.',409); }
+function assertOriginalEvaluation(process) { if(isContinuation(process)) fail('A avaliação desta continuidade é somente leitura. Não é necessário realizar uma nova avaliação.',409); }
 async function related(db,p) {
   const root=p.treatment_root_id||p.id;
   return db('guide_processes').where(q=>q.where('treatment_root_id',root).orWhere('id',root))
-    .select('id','treatment_root_id','continuation_of_id','guide_number','authorization_status','treatment_status','billing_status','requested_sessions','authorized_sessions','performed_sessions','created_at').orderBy('guide_number');
+    .select('id','treatment_root_id','continuation_of_id','legacy_continuation','guide_number','authorization_status','treatment_status','billing_status','requested_sessions','authorized_sessions','performed_sessions','created_at').orderBy('guide_number');
 }
 async function create(trx,processId,actorId,body) {
   if(body?.require_billing != null && typeof body.require_billing !== 'boolean') fail('Origem da continuidade inválida.');
@@ -30,9 +33,11 @@ async function create(trx,processId,actorId,body) {
   if(unfinished(old)&&!notes) fail('Informe o motivo para encerrar a guia antes da conclusão das sessões.');
   const shared=['patient_id','patient_insurance_id','physiotherapist_id','requesting_doctor_id','assessment_date','referral_date','medical_diagnosis','cid','priority','notes','preferred_period','treatment_days'];
   const data=Object.fromEntries(shared.map(key=>[key,old[key]]));
+  if (old.referring_physiotherapist_id != null) data.referring_physiotherapist_id = old.referring_physiotherapist_id;
   if(data.treatment_days&&typeof data.treatment_days==='object') data.treatment_days=JSON.stringify(data.treatment_days);
   const number=Number(old.guide_number||1)+1;
   const [newId]=await trx('guide_processes').insert({...data,treatment_root_id:root,continuation_of_id:old.id,guide_number:number,requested_sessions:qty,authorized_sessions:null,performed_sessions:0,expected_start_date:null,authorization_status:'READY',document_status:'INCOMPLETE',treatment_status:'WAITING',billing_status:'NOT_READY',workflow_stages:null,created_by:actorId});
+  await require('./guideWorkflow').syncDocumentStatus(trx,newId);
   const evaluation=await trx('physiotherapy_evaluations').where({guide_process_id:old.id,status:'COMPLETED'}).forUpdate().first();
   if(evaluation) {
     const copy=Object.fromEntries(Object.entries(evaluation).filter(([key])=>!['id','guide_process_id'].includes(key)).map(([key,value])=>[key,value&&typeof value==='object'&&!(value instanceof Date)&&!Buffer.isBuffer(value)?JSON.stringify(value):value]));
@@ -46,4 +51,4 @@ async function create(trx,processId,actorId,body) {
   for(const [id,action] of [[old.id,'GUIDE_CONTINUITY_ADDED'],[newId,'GUIDE_CONTINUITY_CREATED']]) await trx('guide_process_history').insert({guide_process_id:id,user_id:actorId,action,metadata:JSON.stringify(audit)});
   return {id:newId,treatment_root_id:root,guide_number:number,authorization_status:'READY'};
 }
-module.exports={eligible,unfinished,assertOriginalEvaluation,related,create};
+module.exports={isContinuation,continuationSQL,consultationWaived,eligible,unfinished,assertOriginalEvaluation,related,create};

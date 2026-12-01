@@ -68,6 +68,7 @@ const submit = async () => {
       username: username.value,
       password: password.value,
     })
+    if (data.user?.accountType === 'API') throw new Error('Esta conta é exclusiva para chamadas de API. Utilize o endpoint de login documentado.')
     localStorage.setItem('token', data.token)
     const authenticatedUser = await useAuthUser().loadUser()
     if (!authenticatedUser) throw new Error('Não foi possível carregar o usuário autenticado.')
@@ -78,7 +79,7 @@ const submit = async () => {
     localStorage.removeItem('token')
     useAuthUser().clearUser()
     const response = (errorCaught as { response?: { data?: { error?: string } } }).response
-    error.value = response?.data?.error || 'Não foi possível entrar.'
+    error.value = response?.data?.error || (errorCaught instanceof Error ? errorCaught.message : 'Não foi possível entrar.')
   } finally {
     loading.value = false
   }

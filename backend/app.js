@@ -35,6 +35,7 @@ function createApp() {
   }))
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }))
+  app.use('/docs',require('./routes/integrationDocs').createIntegrationDocsRouter({db:require('./routes/guide-center').knex,loginLimiter:authRoutes.loginLimiter,onLogin:userId=>require('./services/whatsappAutomation').audit(require('./routes/guide-center').knex,'API_DOCS_LOGIN','api_user',userId,{actorId:userId})}))
   app.use('/api/public/events', require('./routes/public-events').createPublicEventsRouter(require('./routes/guide-center').knex))
   const evaluationBooking = require('./routes/evaluation-booking').createEvaluationBooking({ db: require('./routes/guide-center').knex })
   app.use('/api/public/evaluation-booking', evaluationBooking.publicRouter)
@@ -58,7 +59,11 @@ function createApp() {
   app.use('/api/notifications', require('./routes/notifications').createNotificationsRouter(require('./routes/guide-center').knex))
   app.use('/api/events', require('./routes/events').createEventsRouter(require('./routes/guide-center').knex))
   app.use('/api/indicators', require('./routes/indicators').createIndicatorsRouter(require('./routes/guide-center').knex))
+  app.use('/api/treatment-audit', require('./routes/treatment-audit').createTreatmentAuditRouter(require('./routes/guide-center').knex))
+  app.use('/api/reception-audit', require('./routes/reception-audit').createReceptionAuditRouter(require('./routes/guide-center').knex))
+  app.use('/api', require('./routes/financial-transfers').createFinancialTransfersRouter(require('./routes/guide-center').knex))
   app.use('/api/physio', require('./routes/physiotherapist-mode'))
+  app.use('/api/supplier', require('./routes/supplier-purchase-orders').createSupplierPurchaseOrdersRouter(require('./routes/guide-center').knex))
   app.use('/api/patient-preview', require('./routes/patient-preview').createPatientPreviewRouter(require('./routes/guide-center').knex))
   app.use('/api/usuarios', usuariosRoutes)
   app.use('/api/permissoes', permissoesRoutes)
@@ -92,7 +97,10 @@ async function start() {
     connection.release()
   }
   require('./services/billingCollectorWorker').startWorker(require('./routes/guide-center').knex)
-  require('./services/whatsappCampaignWorker').startWorker(require('./routes/guide-center').knex)
+  require('./services/receptionAuditCollection').startWorker(require('./routes/guide-center').knex)
+  require('./services/whatsappHolidayAudience').startWorker(require('./routes/guide-center').knex)
+  require('./services/whatsappPatientNotifications').startWorker(require('./routes/guide-center').knex)
+  // Partner integrations pull all audiences through their authorized APIs.
 
   return createApp().listen(PORT, process.env.HOST || '0.0.0.0', () => {
     console.log(`API disponível na porta ${PORT}`)

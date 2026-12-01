@@ -4,24 +4,35 @@
     <div class="appointment-brand"><span>REALMED <b>· Atendimento</b></span><span>{{ data ? simpleDate(data.date) : 'Agenda do fisioterapeuta' }}</span></div>
     <div v-if="loading" class="appointment-empty" role="status">Carregando atendimento…</div>
     <div v-else-if="!data" class="appointment-empty"><h1>Atendimento indisponível</h1><p>{{ loadError || 'Confira a data e o vínculo com a agenda ou tente carregar novamente.' }}</p><button type="button" class="btn-secondary" @click="load">Tentar novamente</button></div>
-    <div v-else-if="!inCurrentSession" class="appointment-empty" role="status"><h1>Atendimento fora do horário</h1><p>Este atendimento só fica disponível durante o horário da sessão. Consulte a sessão atual na agenda.</p><p v-if="localDraft?.dirty">Seu rascunho permanece apenas na memória desta tela. Ele não foi enviado ao Stenci.</p><button type="button" class="btn-secondary" @click="load">Conferir horário</button></div>
+    <div v-else-if="!inCurrentSession" class="appointment-empty" role="status"><h1>Atendimento fora da janela permitida</h1><p>Este atendimento não está disponível conforme a restrição de evolução configurada. Consulte a agenda.</p><p v-if="hasDrafts">Os rascunhos permanecem na memória desta tela.</p><button type="button" class="btn-secondary" @click="load">Conferir acesso</button></div>
     <template v-else>
       <header ref="patientHeader" class="appointment-patient">
         <div class="patient-identity"><div class="patient-avatar" aria-hidden="true">{{ initials }}</div><div class="patient-title"><p>{{ isPreview ? 'Visualização administrativa · Atendimento' : 'Atendimento do paciente' }}</p><h1>{{ data.appointment.patient_name }}</h1><div class="patient-meta"><span>{{ data.appointment.insurance_name || 'Convênio não informado' }}</span><span>Nascimento: {{ data.appointment.patient_birth_date ? simpleDate(data.appointment.patient_birth_date) : 'não informado' }}<template v-if="age !== null"> · {{ age }} anos</template></span></div></div></div>
-        <div class="patient-actions"><PhysioAppointmentStatus :status="data.appointment.status" /><button type="button" class="btn-secondary" @click="evaluationOpen=true">Ver Avaliação</button><button type="button" class="btn-primary" @click="selectTab('evolution')">Preparar evolução</button></div>
+        <div class="patient-actions">
+          <PhysioAppointmentStatus :status="data.appointment.status" />
+          <button type="button" class="btn-primary" @click="selectTab('evolution')">{{ evolutionLabel }}</button>
+          <button type="button" class="btn-secondary" @click="evaluationOpen=true">Ver Avaliação</button>
+        </div>
       </header>
       <div class="appointment-body">
-        <div class="attendance-availability" role="status"><strong v-if="data.appointment.session_progress">Sessão {{ data.appointment.session_progress.current }}/{{ data.appointment.session_progress.total }}</strong><span>Prepare, revise e finalize a evolução no Stenci. Registros finalizados permanecem somente para consulta.</span></div>
+        <div class="attendance-availability" role="status">
+          <strong v-if="data.appointment.session_progress">Sessão {{ data.appointment.session_progress.current }}/{{ data.appointment.session_progress.total }}</strong>
+          <span v-if="data.appointment.status === 'finished'">Atendimento finalizado no Stenci. Abra Consultar evolução para consultar ou selecionar o tratamento.</span>
+          <span v-else-if="data.adminPreview">Prévia da evolução fisioterapêutica.</span>
+          <span v-else>Prepare, revise e finalize a evolução no Stenci.</span>
+        </div>
         <div class="patient-allergies"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 10 18H2ZM12 9v5m0 3v1" /></svg><p><strong>Alergias não consultadas.</strong> Confira essa informação no prontuário do Stenci.</p></div>
         <div class="appointment-panel">
           <nav ref="navTabs" class="appointment-tabs" role="tablist" aria-label="Dados do atendimento"><button v-for="tab in tabs" :id="`appointment-tab-${tab.key}`" :key="tab.key" type="button" role="tab" :aria-selected="activeTab === tab.key" :tabindex="activeTab === tab.key ? 0 : -1" aria-controls="appointment-panel" :class="{active:activeTab===tab.key}" @click="selectTab(tab.key)" @keydown="tabKeys($event,tab.key)">{{ tab.label }}</button></nav>
           <section id="appointment-panel" role="tabpanel" :aria-labelledby="`appointment-tab-${activeTab}`" class="appointment-tab-content">
-            <PhysioEvolution v-show="activeTab==='evolution'" :key="data.appointment.id" :appointment="data.appointment" :date="data.date" :active="activeTab==='evolution'" :draft="localDraft" @draft="localDraft=$event" @status="data.appointment.status=$event" />
+            <PhysioEvolution v-show="activeTab==='evolution'" :key="data.appointment.id" :appointment="data.appointment" :date="data.date" :active="activeTab==='evolution'"
+              :drafts="drafts" :selected-process-id="selectedProcessId" :selected-body-point="selectedBodyPoint"
+              @draft="rememberDraft" @select="rememberSelection" @status="data.appointment.status=$event" />
             <template v-if="activeTab==='summary'">
               <div class="appointment-summary-heading"><div><p class="section-eyebrow">{{ data.session ? `Sessão ${data.session.number}` : 'Agendamento' }}</p><h2>{{ sessionTime }}</h2><small v-if="data.session?.end_estimated">Fim previsto{{ data.session.end_source==='default_45' ? ' · 45 minutos' : ' pelo intervalo anterior' }}</small></div><span class="appointment-date">{{ simpleDate(data.date) }}</span></div>
               <dl class="appointment-facts"><div><dt>Agenda</dt><dd>{{ data.appointment.schedule_name }}</dd></div><div><dt>Posição no Stenci</dt><dd>{{ time(data.appointment.startDate) }}</dd></div></dl>
               <h3 class="procedures-title">Serviços agendados</h3><ul v-if="data.appointment.expenses?.length" class="appointment-procedures"><li v-for="(expense,index) in data.appointment.expenses" :key="index"><div><strong>{{ expense.name || 'Serviço sem descrição' }}</strong><small v-if="expense.code">Código {{ expense.code }}</small></div><span v-if="expense.quantity != null">Qtd. {{ expense.quantity }}</span></li></ul><p v-else class="empty-procedures">O agendamento não retornou serviços.</p>
-              <div class="prepare-attendance"><div><h3>Evolução do atendimento</h3><p>Questionário, revisão e assinatura com nome/CREFITO do fisioterapeuta autenticado.</p></div><button type="button" class="btn-primary" @click="selectTab('evolution')">Preencher evolução</button></div>
+              <div class="prepare-attendance"><div><h3>Evolução do atendimento</h3><p>{{ data.appointment.status === 'finished' ? 'Consulte o registro do atendimento.' : 'Questionário, revisão e assinatura com nome/CREFITO do fisioterapeuta autenticado.' }}</p></div><button type="button" class="btn-primary" @click="selectTab('evolution')">{{ data.appointment.status === 'finished' ? 'Ver registro' : 'Preencher evolução' }}</button></div>
             </template>
             <template v-else-if="activeTab==='history'">
               <h2>Histórico da agenda</h2><p class="history-description">Atendimentos deste paciente nas suas agendas vinculadas. As evoluções clínicas do Stenci ainda não estão disponíveis nesta tela.</p>
@@ -33,7 +44,7 @@
       </div>
     </template>
     <PhysioEvaluationDialog v-if="data&&inCurrentSession" :open="evaluationOpen" :appointment-id="data.appointment.id" :date="data.date" :patient-name="data.appointment.patient_name" @close="evaluationOpen=false" />
-    <ListDetailDialog :open="leaveOpen" title="Sair sem enviar a evolução?" @close="resolveLeave(false)"><p>Há alterações que ainda não foram enviadas ao Stenci. Sair descarta este rascunho da tela.</p><template #footer><button class="btn-secondary" @click="resolveLeave(false)">Continuar preenchendo</button><button class="btn-primary" @click="resolveLeave(true)">Descartar e sair</button></template></ListDetailDialog>
+    <ListDetailDialog :open="leaveOpen" title="Sair sem enviar a evolução?" @close="resolveLeave(false)"><p>Há alterações que ainda não foram enviadas ao Stenci. Sair descarta os rascunhos desta tela.</p><template #footer><button class="btn-secondary" @click="resolveLeave(false)">Continuar preenchendo</button><button class="btn-primary" @click="resolveLeave(true)">Descartar e sair</button></template></ListDetailDialog>
   </main>
 </template>
 <script setup lang="ts">
@@ -43,23 +54,28 @@ import { usePhysioAccess } from '@/composables/usePhysioAccess'
 import {notify} from '@/composables/useNotifications'
 import PhysioPreviewBanner from '@/components/PhysioPreviewBanner.vue'
 import PhysioAppointmentStatus from '@/components/PhysioAppointmentStatus.vue'
-import {physioDate as simpleDate,physioTime as time,sessionAccess,type PhysioAppointment,type PhysioSession,type PhysioVisit} from '@/utils/physioAgenda'
+import {physioDate as simpleDate,physioTime as time,canAccessEvolution,defaultEvolutionAccessPolicy,type PhysioAppointment,type PhysioSession,type PhysioVisit,type PhysioEvolutionAccessPolicy,type PhysioEvolutionDraft} from '@/utils/physioAgenda'
 import {usePhysioClock} from '@/composables/usePhysioClock'
 import PhysioEvolution from './PhysioEvolution.vue'
 import PhysioEvaluationDialog from './PhysioEvaluationDialog.vue'
 import ListDetailDialog from '@/components/ListDetailDialog.vue'
-type Detail={adminPreview?:boolean;appointment:PhysioAppointment;session:Omit<PhysioSession,'items'>|null;date:string;server_time:string;history:PhysioVisit[];hasMoreHistory:boolean;clinicalHistoryAvailable:boolean;capabilities:{start:boolean;saveEvolution:boolean;finish:boolean}}
+type Detail={adminPreview?:boolean;appointment:PhysioAppointment;session:Omit<PhysioSession,'items'>|null;access_sessions?:Array<Omit<PhysioSession,'items'>>;evolution_access_policy?:PhysioEvolutionAccessPolicy;date:string;server_time:string;history:PhysioVisit[];hasMoreHistory:boolean;clinicalHistoryAvailable:boolean;capabilities:{start:boolean;saveEvolution:boolean;finish:boolean}}
 const {api, isPreview} = usePhysioAccess()
 const route=useRoute(),data=ref<Detail|null>(null),loading=ref(false),activeTab=ref('summary'),loadError=ref('')
-const localDraft=ref<{text:string;answers:Record<string,string>;dirty:boolean}|null>(null),evaluationOpen=ref(false),leaveOpen=ref(false)
+const drafts=ref<Record<string,PhysioEvolutionDraft>>({}),selectedProcessId=ref<number|null>(null),selectedBodyPoint=ref('')
+const hasDrafts=computed(()=>Object.values(drafts.value).some(draft=>draft.dirty))
+const evaluationOpen=ref(false),leaveOpen=ref(false)
+function rememberDraft(key:string,draft:PhysioEvolutionDraft){drafts.value[key]=draft}
+function rememberSelection(processId:number|null,bodyPoint:string){selectedProcessId.value=processId;selectedBodyPoint.value=bodyPoint}
 let leaveResolve:((value:boolean)=>void)|undefined
 function resolveLeave(value:boolean){leaveOpen.value=false;leaveResolve?.(value);leaveResolve=undefined}
-function guardLeave(){if(!localDraft.value?.dirty)return true;leaveOpen.value=true;return new Promise<boolean>(resolve=>{leaveResolve=resolve})}
+function guardLeave(){if(!hasDrafts.value)return true;leaveOpen.value=true;return new Promise<boolean>(resolve=>{leaveResolve=resolve})}
 onBeforeRouteLeave(guardLeave);onBeforeRouteUpdate(guardLeave)
-function beforeUnload(event:BeforeUnloadEvent){if(localDraft.value?.dirty){event.preventDefault();event.returnValue=''}}
+function beforeUnload(event:BeforeUnloadEvent){if(hasDrafts.value){event.preventDefault();event.returnValue=''}}
 onMounted(()=>window.addEventListener('beforeunload',beforeUnload))
 const clock=usePhysioClock(()=>void load())
-const inCurrentSession=computed(()=>Boolean(data.value&&(data.value.adminPreview===true || sessionAccess(data.value.session,data.value.date,clock.now.value)==='current')))
+const inCurrentSession=computed(()=>Boolean(data.value&&(data.value.adminPreview===true || canAccessEvolution(data.value.access_sessions||[data.value.session!],data.value.session,data.value.date,clock.now.value,data.value.evolution_access_policy||defaultEvolutionAccessPolicy))))
+const evolutionLabel = computed(() => data.value?.appointment.status === 'finished' ? 'Consultar evolução' : 'Preparar evolução')
 const tabs=[{key:'summary',label:'Resumo'},{key:'evolution',label:'Anamnese / evolução'},{key:'history',label:'Histórico'}]
 const patientHeader=ref<HTMLElement>(),navTabs=ref<HTMLElement>()
 async function selectTab(key:string){activeTab.value=key;await nextTick();const top=navTabs.value?.getBoundingClientRect().top,headerBottom=Math.max(0,patientHeader.value?.getBoundingClientRect().bottom||0);if(top!==undefined&&top<headerBottom+8)window.scrollBy({top:top-headerBottom-8,behavior:'instant'})}
@@ -74,7 +90,7 @@ async function load(){
   catch(error){if(current!==request||(error as any).code==='ERR_CANCELED')return;loadError.value=(error as any).response?.data?.error||'Não foi possível carregar o atendimento. Tente novamente.';notify(loadError.value,(error as any).response?.data?.code==='PHYSIO_OUTSIDE_SESSION'?'warning':'error')}
   finally{if(current===request)loading.value=false}
 }
-watch(()=>[route.params.professionalId,route.params.id,route.query.date],()=>{localDraft.value=null;evaluationOpen.value=false;void load()},{immediate:true})
+watch(()=>[route.params.professionalId,route.params.id,route.query.date],()=>{drafts.value={};rememberSelection(null,'');evaluationOpen.value=false;void load()},{immediate:true})
 onBeforeUnmount(()=>{request++;controller?.abort();window.removeEventListener('beforeunload',beforeUnload);resolveLeave(false)})
 </script>
 <style scoped>

@@ -16,10 +16,15 @@
         </RouterLink>
       </div>
       <nav class="space-y-2">
-        <MenuGroup id="events" label="Eventos" :active="route.path.startsWith('/eventos/')">
-          <RouterLink to="/eventos/confraternizacao-2026" class="menu-link sub">Confraternização 2026</RouterLink>
+        <RouterLink v-if="isSupplier" to="/fornecedor/pedidos" class="menu-link">Pedidos</RouterLink>
+        <template v-else>
+        <MenuGroup id="events" label="Eventos" :active="route.path === '/eventos'">
+          <RouterLink to="/eventos" class="menu-link sub">Gestão de eventos</RouterLink>
         </MenuGroup>
-        <RouterLink to="/atendimento-whatsapp" class="menu-link">Atendimento WhatsApp</RouterLink>
+        <MenuGroup id="reception" label="Recepção" :active="route.path.startsWith('/recepcao/') || route.path === '/atendimento-whatsapp'">
+          <RouterLink to="/recepcao/auditoria" class="menu-link sub">Auditoria</RouterLink>
+          <RouterLink to="/atendimento-whatsapp" class="menu-link sub">Atendimento WhatsApp</RouterLink>
+        </MenuGroup>
         <MenuGroup id="catalog" label="Cadastros" :active="route.path.startsWith('/cadastros/')">
           <RouterLink to="/cadastros/convenios" class="menu-link sub">Convênios</RouterLink>
           <RouterLink to="/cadastros/profissionais" class="menu-link sub">Profissionais</RouterLink>
@@ -44,6 +49,9 @@
           <RouterLink to="/faturamento/dashboard" class="menu-link sub">Dashboard</RouterLink>
           <RouterLink to="/faturamento/relatorios" class="menu-link sub">Relatórios</RouterLink>
         </MenuGroup>
+        <MenuGroup v-if="canOperational('financial_transfers', 'canView')" id="financial" label="Financeiro" :active="route.path.startsWith('/financeiro/')">
+          <RouterLink to="/financeiro/repasses" class="menu-link sub">Repasses</RouterLink>
+        </MenuGroup>
         <MenuGroup id="indicators" label="Indicadores" :active="route.path.startsWith('/indicadores/')">
           <RouterLink to="/indicadores/paineis" class="menu-link sub">Painéis</RouterLink>
           <RouterLink to="/indicadores/analise-critica" class="menu-link sub">Análise crítica</RouterLink>
@@ -66,8 +74,10 @@
           <RouterLink to="/central-de-guias/tratamentos" class="menu-link sub"
             >Gestão de Tratamentos</RouterLink
           >
+          <RouterLink to="/central-de-guias/auditoria" class="menu-link sub">Auditoria</RouterLink>
           <RouterLink to="/modo-fisio" class="menu-link sub">Modo Fisioterapeuta</RouterLink>
         </MenuGroup>
+        </template>
       </nav>
     </aside>
     <div class="realmed-content" :class="{ 'menu-collapsed': collapsed }">
@@ -91,7 +101,7 @@
           </svg>
         </button>
         <div class="ml-auto flex items-center gap-3">
-        <NotificationBell />
+        <NotificationBell v-if="!isSupplier" />
         <div ref="accountMenu" class="account-menu" @keydown.esc.stop.prevent="closeAccountMenu(true)" @focusout="accountFocusOut">
           <button ref="accountTrigger" id="realmed-account-button" type="button" class="account-trigger" :aria-label="'Menu de ' + (authUser?.name || authUser?.username || 'usuário')" aria-haspopup="menu" aria-controls="realmed-account-menu" :aria-expanded="accountOpen" @click="accountOpen = !accountOpen" @keydown.down.prevent="openAccountMenu()" @keydown.up.prevent="openAccountMenu(true)">
             <span class="account-avatar" aria-hidden="true">{{ (authUser?.name || authUser?.username || 'U').slice(0, 1).toLocaleUpperCase('pt-BR') }}</span>
@@ -100,7 +110,7 @@
           </button>
           <div v-if="accountOpen" id="realmed-account-menu" role="menu" aria-labelledby="realmed-account-button" class="account-dropdown" @keydown.down.prevent="moveAccountFocus(1)" @keydown.up.prevent="moveAccountFocus(-1)" @keydown.home.prevent="openAccountMenu()" @keydown.end.prevent="openAccountMenu(true)">
             <RouterLink to="/meu-perfil" role="menuitem" class="account-item" @click="closeAccountMenu()">Meu Perfil</RouterLink>
-            <RouterLink to="/configuracoes" role="menuitem" class="account-item" @click="closeAccountMenu()">Configurações</RouterLink>
+            <RouterLink v-if="!isSupplier" to="/configuracoes" role="menuitem" class="account-item" @click="closeAccountMenu()">Configurações</RouterLink>
             <button type="button" role="menuitem" class="account-item account-logout" @click="closeAccountMenu(); logout()">Sair</button>
           </div>
         </div>
@@ -115,7 +125,7 @@
       @click="open = false"
     />
     <BackToTop />
-    <StenciRefreshDialog />
+    <StenciRefreshDialog v-if="!isSupplier" />
   </div>
 </template>
 <script setup lang="ts">
@@ -186,7 +196,8 @@ function toggleMenu() {
   } else open.value = !open.value
 }
 const router = useRouter()
-const { authUser, clearUser } = useAuthUser()
+const { authUser, clearUser, canOperational } = useAuthUser()
+const isSupplier = computed(() => authUser.value?.accountType === 'SUPPLIER')
 const inventoryMenu = [
   ['resumo', 'Resumo'],
   ['saldos', 'Saldos e Ajustes'],

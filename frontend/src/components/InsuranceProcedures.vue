@@ -34,6 +34,20 @@
       >
     </DataList>
   </ListDetailDialog>
+  <ListDetailDialog :open="Boolean(removal)" title="Excluir procedimento do convênio" @close="closeRemoval">
+    <p v-if="removal">
+      Excluir <strong>{{ removal.code }} — {{ removal.description }}</strong> de
+      <strong>{{ removal.providerName }}</strong>? As regras de substituição para este vínculo serão desativadas.
+      O procedimento permanece no catálogo geral.
+    </p>
+    <p v-if="removalError" role="alert" class="mt-3 text-sm text-red-700">{{ removalError }}</p>
+    <template #footer>
+      <button type="button" class="btn-secondary" :disabled="saving" @click="closeRemoval">Cancelar</button>
+      <button type="button" class="btn-secondary text-red-700" :disabled="saving" @click="confirmRemoval">
+        {{ saving ? 'Excluindo…' : 'Excluir procedimento' }}
+      </button>
+    </template>
+  </ListDetailDialog>
   <ListDetailDialog
     :open="editingOpen"
     :title="editing ? 'Editar procedimento do convênio' : 'Adicionar procedimento ao convênio'"
@@ -66,6 +80,11 @@
         </select></label
       >
       <label>Tabela<input v-model="form.table_name" maxlength="80" class="input" /></label>
+      <label>Prazo recomendado de liberação (dias)<input v-model="form.authorization_recommended_days" type="number" min="1" max="365" class="input" /></label>
+      <label>Prazo máximo de liberação (dias)<input v-model="form.authorization_max_days" type="number" min="1" max="365" class="input" /></label>
+      <p class="text-sm text-gray-600 md:col-span-2">
+        Contagem em dias corridos a partir do encaminhamento da guia ao convênio. Sem prazo informado, a auditoria sinaliza cobertura de configuração ausente, mas não inventa atraso.
+      </p>
       <label class="md:col-span-2"
         >Códigos que este procedimento substitui<textarea
           v-model="replacesText"
@@ -129,6 +148,8 @@ const rows = ref<any[]>([]),
   formError = ref(''),
   replacesText = ref(''),
   form = reactive<any>({})
+const removal = ref<{ id: number; code: string; description: string; providerId: number; providerName: string } | null>(null)
+const removalError = ref('')
 const linkOpen = ref(false), catalogLoading = ref(false), catalog = ref<any[]>([]),
   catalogSearch = ref(''), catalogSelection = ref<number[]>([]), success = ref('')
 let catalogVersion = 0
@@ -186,6 +207,8 @@ const columns = [
     label: 'Substitui',
     format: (v: string[]) => v.join(', ') || 'Sem substituição',
   },
+  { key: 'authorization_recommended_days', label: 'Prazo recomendado', format: (v: number | null) => v ? `${v} dia(s)` : 'Não informado' },
+  { key: 'authorization_max_days', label: 'Prazo máximo', format: (v: number | null) => v ? `${v} dia(s)` : 'Não informado' },
   { key: 'active', label: 'Situação', format: (v: boolean) => (v ? 'Ativo' : 'Inativo') },
 ]
 watch(saving, (value) => emit('busy-change', value))
@@ -216,15 +239,47 @@ const actions = computed(() => [
     disabled: !selected.value || !canOperational('procedures', 'canEdit'),
     onClick: () => edit(selected.value),
   },
+  {
+    icon: 'delete',
+    label: 'Excluir procedimento selecionado',
+    variant: 'danger' as const,
+    disabled: !selected.value || loading.value || saving.value || !canOperational('procedures', 'canDelete'),
+    onClick: openRemoval,
+  },
   { icon: 'refresh', label: 'Atualizar procedimentos', onClick: load },
 ])
+function openRemoval() {
+  if (!selected.value || !props.provider?.id || loading.value || saving.value || !canOperational('procedures', 'canDelete')) return
+  const { id, code, description } = selected.value
+  removalError.value = ''
+  removal.value = { id, code, description, providerId: props.provider.id, providerName: props.provider.name }
+}
+function closeRemoval() {
+  if (!saving.value) removal.value = null
+}
+async function confirmRemoval() {
+  const target = removal.value
+  if (!target || saving.value || target.providerId !== props.provider?.id || !canOperational('procedures', 'canDelete')) return
+  saving.value = true
+  removalError.value = ''
+  try {
+    await api.delete(`/insurance-providers/${target.providerId}/procedures/${target.id}`)
+    removal.value = null
+    success.value = 'Procedimento excluído do convênio.'
+    await load()
+  } catch (e: any) {
+    removalError.value = e.response?.data?.error || 'Não foi possível excluir o procedimento.'
+  } finally {
+    saving.value = false
+  }
+}
 function edit(row?: any) {
   editing.value = row?.id || null
   Object.assign(
     form,
     row
       ? { ...row, active: Boolean(row.active) }
-      : { code: '', description: '', table_name: 'TUSS', type: 'PHYSIOTHERAPY', active: true },
+      : { code: '', description: '', table_name: 'TUSS', type: 'PHYSIOTHERAPY', authorization_recommended_days: '', authorization_max_days: '', active: true },
   )
   replacesText.value = row?.replaces.join('\n') || ''
   formError.value = ''
@@ -277,6 +332,7 @@ watch(
   async () => {
     editingOpen.value = false
     linkOpen.value = false
+    removal.value = null
     catalogVersion++
     search.value = ''
     await load()

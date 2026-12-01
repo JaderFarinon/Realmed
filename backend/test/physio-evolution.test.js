@@ -1,6 +1,17 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {sessionProgress,physioRead}=require('../../integrations/stenci/physioRead');
 const {generateText,signedText}=require('../services/physioEvolutionText');
+const {startAppointment,markAppointmentMissed}=require('../../integrations/stenci/physioClinical');
+test('physio start sends only the in-attendance status through the Stenci calendar update contract',async()=>{
+ const calls=[],client={request:async(...args)=>{calls.push(args);return {status:'in_attendance'}}};
+ await startAppointment(client,'appointment-a','finished');
+ assert.deepEqual(calls,[['/v1/appointments/appointment-a',{base:'apiX',method:'PUT',query:{toCalendar:true},body:{status:'in_attendance'}}]]);
+});
+test('absence from physio uses the existing Stenci missed transition',async()=>{
+ const calls=[],client={request:async(...args)=>{calls.push(args);return {status:'missed'}}};
+ await markAppointmentMissed(client,'appointment-a');
+ assert.deepEqual(calls,[['/v1/appointments/appointment-a',{base:'apiX',method:'PUT',query:{toCalendar:true},body:{status:'missed',arrivedAt:null}}]]);
+});
 const answers={arrival:'Queixa informada.',findings:'Medidas observadas.',procedures:'Condutas e parâmetros registrados.',response:'Resposta observada.',events:'Intercorrências descritas.',guidance:'Orientações discutidas.',plan:'Plano registrado.',painBefore:'5',painAfter:'3'};
 test('session counter comes from explicit Stenci bundle; equality detects any final session',()=>{
  assert.deepEqual(sessionProgress({current:10,total:11}),{current:10,total:11,final:false});

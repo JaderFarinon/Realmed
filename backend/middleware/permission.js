@@ -98,19 +98,18 @@ const db = require("../db");
 async function refreshRole(req) {
   if (req.realmedRoleLoaded) return;
   const [rows] = await db.query(
-    "SELECT role, status FROM users WHERE id = ? LIMIT 1",
+    "SELECT role, status, account_type, supplier_id FROM users WHERE id = ? LIMIT 1",
     [req.user.id],
   );
   req.user.role =
     rows[0]?.status === "active" ? normalizeRoleValue(rows[0].role) : null;
+  req.user.accountType = rows[0]?.account_type || "STAFF";
+  req.user.supplierId = rows[0]?.supplier_id || null;
   req.realmedRoleLoaded = true;
 }
 const modulePermission =
   (moduleKey, action = "view") =>
   async (req, res, next) => {
-    // Authentication is still enforced by each router before this middleware.
-    // Module authorization is feature-flagged until the permission matrix is ready.
-    if (process.env.PERMISSIONS_ENABLED === "false") return next();
     const column = {
       view: "can_view",
       create: "can_create",
@@ -119,8 +118,20 @@ const modulePermission =
     }[action];
     if (!column)
       return res.status(500).json({ error: "Ação de permissão inválida." });
+    if (["SUPPLIER", "API"].includes(req.user?.accountType))
+      return res.status(403).json({ error: DEFAULT_DENIED_MESSAGE, code: "PERMISSION_DENIED" });
+    // With the staff matrix disabled, internal accounts keep the historical bypass.
+    // Supplier JWTs never use this bypass and account type is immutable.
+    if (process.env.PERMISSIONS_ENABLED === "false") return next();
     try {
       await refreshRole(req);
+      // Supplier accounts are intentionally isolated from every internal module,
+      // including installations where the staff permission matrix is disabled.
+      if (["SUPPLIER", "API"].includes(req.user.accountType))
+        return res.status(403).json({ error: DEFAULT_DENIED_MESSAGE, code: "PERMISSION_DENIED" });
+      // Authentication is still enforced by each router before this middleware.
+      // Module authorization is feature-flagged only for internal staff accounts.
+      if (process.env.PERMISSIONS_ENABLED === "false") return next();
       if (["admin", "masteradmin"].includes(req.user.role)) return next();
       if (!req.user.role)
         return res.status(401).json({ error: "Usuário inativo." });
@@ -143,11 +154,15 @@ const modulePermission =
 
 const modulePermissionAny = (modules) => async (req, res, next) => {
   try {
+    if (["SUPPLIER", "API"].includes(req.user?.accountType))
+      return res.status(403).json({ error: DEFAULT_DENIED_MESSAGE, code: "PERMISSION_DENIED" });
     if (process.env.PERMISSIONS_ENABLED === "false") {
       req.realmedAllowedModules = modules.map((m) => m[0]);
       return next();
     }
     await refreshRole(req);
+    if (["SUPPLIER", "API"].includes(req.user.accountType))
+      return res.status(403).json({ error: DEFAULT_DENIED_MESSAGE, code: "PERMISSION_DENIED" });
     if (
       process.env.PERMISSIONS_ENABLED === "false" ||
       ["admin", "masteradmin"].includes(req.user.role)

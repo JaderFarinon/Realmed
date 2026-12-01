@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div v-if="!signature" class="mb-2 flex flex-wrap gap-2">
+    <div v-if="!signature && !pointSelection" class="mb-2 flex flex-wrap gap-2">
       <button
         v-for="item in kinds"
         :key="item.value"
@@ -13,65 +13,86 @@
         {{ item.label }}
       </button>
     </div>
-    <svg
-      ref="surface"
-      class="drawing"
-      :class="{ signature }"
-      :viewBox="signature ? '0 0 1000 300' : '0 0 1417 1199'"
-      role="img"
-      :aria-label="
-        signature
-          ? 'Área para assinatura ou rubrica'
-          : 'Mapa corporal: toque para marcar dor, limitação ou atenção'
-      "
-      @pointerdown="start"
-      @pointermove="move"
-      @pointerup="end"
-      @pointercancel="cancel"
-    >
-      <image v-if="!signature" :href="bodyMap" width="1417" height="1199" />
-      <template v-if="signature">
-        <polyline
-          v-for="(stroke, i) in modelValue"
-          :key="i"
-          :points="stroke.map((p: any) => `${p.x * 1000},${p.y * 300}`).join(' ')"
-          fill="none"
-          stroke="#1d2939"
-          stroke-width="3"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </template>
-      <template v-else>
-        <g v-for="(point, i) in modelValue" :key="i">
-          <circle
-            :cx="point.x * 1417"
-            :cy="point.y * 1199"
-            r="17"
-            :fill="colors[point.kind]"
-            stroke="white"
+    <div :class="{ 'body-map-selection': pointSelection }">
+      <svg
+        ref="surface"
+        class="drawing"
+        :class="{ signature }"
+        :viewBox="signature ? '0 0 1000 300' : '0 0 1417 1199'"
+        role="img"
+        :aria-label="
+          signature
+            ? 'Área para assinatura ou rubrica'
+            : pointSelection
+              ? 'Mapa corporal da avaliação'
+              : 'Mapa corporal: toque para marcar dor, limitação ou atenção'
+        "
+        @pointerdown="start"
+        @pointermove="move"
+        @pointerup="end"
+        @pointercancel="cancel"
+      >
+        <image v-if="!signature" :href="bodyMap" width="1417" height="1199" />
+        <template v-if="signature">
+          <polyline
+            v-for="(stroke, i) in modelValue"
+            :key="i"
+            :points="stroke.map((p: any) => `${p.x * 1000},${p.y * 300}`).join(' ')"
+            fill="none"
+            stroke="#1d2939"
             stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
           />
-          <text
-            :x="point.x * 1417"
-            :y="point.y * 1199 + 6"
-            text-anchor="middle"
-            fill="white"
-            font-size="19"
-          >
-            {{ i + 1 }}
-          </text>
-        </g>
-      </template>
-    </svg>
-    <p class="mt-2 text-sm text-gray-600">
+        </template>
+        <template v-else-if="!pointSelection">
+          <g v-for="(point, i) in modelValue" :key="i">
+            <circle
+              :cx="point.x * 1417"
+              :cy="point.y * 1199"
+              r="17"
+              :fill="colors[point.kind]"
+              stroke="white"
+              stroke-width="3"
+            />
+            <text
+              :x="point.x * 1417"
+              :y="point.y * 1199 + 6"
+              text-anchor="middle"
+              fill="white"
+              font-size="19"
+            >
+              {{ i + 1 }}
+            </text>
+          </g>
+        </template>
+      </svg>
+      <button
+        v-for="point in pointSelection ? modelValue : []"
+        :key="point.key"
+        class="body-map-point"
+        type="button"
+        :style="{
+          left: `${point.x * 100}%`,
+          top: `${point.y * 100}%`,
+          backgroundColor: point.covered ? '#64748b' : colors[point.kind],
+        }"
+        :aria-label="point.covered ? point.label + ' — Evoluído' : point.label"
+        :aria-pressed="pointSelection?.selectedKey === point.key"
+        :disabled="disabled || point.covered"
+        @click="emit('select-point', point.key)"
+      >
+        {{ point.number }}
+      </button>
+    </div>
+    <p v-if="!pointSelection" class="mt-2 text-sm text-gray-600">
       {{
         signature
           ? 'Assine com o dedo ou a caneta. A rubrica é salva junto à avaliação.'
           : 'Selecione o tipo e toque no mapa. Vermelho: dor; azul: limitação; laranja: atenção.'
       }}
     </p>
-    <div class="mt-2 flex gap-2">
+    <div v-if="!pointSelection" class="mt-2 flex gap-2">
       <button
         type="button"
         class="btn-secondary history-button"
@@ -120,7 +141,7 @@
         Limpar {{ signature ? 'rubrica' : 'mapa' }}
       </button>
     </div>
-    <ol v-if="!signature && modelValue.length" class="mt-2 text-sm">
+    <ol v-if="!signature && !pointSelection && modelValue.length" class="mt-2 text-sm">
       <li v-for="(p, i) in modelValue" :key="i">
         {{ i + 1 }}. {{ kinds.find((k) => k.value === p.kind)?.label }}
       </li>
@@ -130,8 +151,13 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import bodyMap from '@/assets/evaluation-body-map.png'
-const props = defineProps<{ modelValue: any[]; signature?: boolean; disabled?: boolean }>()
-const emit = defineEmits(['update:modelValue'])
+const props = defineProps<{
+  modelValue: any[]
+  signature?: boolean
+  disabled?: boolean
+  pointSelection?: { selectedKey: string }
+}>()
+const emit = defineEmits(['update:modelValue', 'select-point'])
 const surface = ref<SVGSVGElement>(),
   kind = ref('PAIN')
 const kinds = [
@@ -193,7 +219,7 @@ const point = (e: PointerEvent) => {
   }
 }
 function start(e: PointerEvent) {
-  if (props.disabled || pointer !== null) return
+  if (props.disabled || props.pointSelection || pointer !== null) return
   if (!props.signature) {
     pointer = e.pointerId
     origin = { x: e.clientX, y: e.clientY }
@@ -264,5 +290,40 @@ button {
 button[aria-pressed='true'] {
   border-color: #2563eb;
   background: #eff6ff;
+}
+.body-map-selection {
+  position: relative;
+  max-width: 760px;
+}
+.body-map-point {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #0005;
+  color: white;
+  font-weight: 700;
+}
+.body-map-point[aria-pressed='true'],
+.body-map-point:focus-visible {
+  z-index: 1;
+  outline: 2px solid #172554;
+  outline-offset: 1px;
+}
+.body-map-point:disabled {
+  cursor: default;
+}
+@media (max-width: 639px) {
+  .body-map-point {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
 }
 </style>
