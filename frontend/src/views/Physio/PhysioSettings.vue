@@ -180,25 +180,32 @@
           />
         </label>
         <div class="settings-form-footer">
-          <p>
-            Preenchimento temporário. Mantido ao alternar as abas; descartado ao sair ou recarregar.
-          </p>
+          <p>Solicitações enviadas ficam disponíveis para análise da administração.</p>
           <button type="submit" class="settings-button primary" :disabled="!schedules.length">
             Revisar solicitação
           </button>
         </div>
       </form>
     </div>
+    <div v-if="requests.length" class="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+      <h3 class="font-semibold">Minhas solicitações</h3>
+      <ul class="mt-2 divide-y divide-slate-100">
+        <li v-for="request in requests" :key="request.id" class="flex flex-wrap justify-between gap-2 py-2 text-sm">
+          <span>{{ request.scheduleName }} · {{ labels[request.action] }} · {{ physioDate(request.date) }}</span>
+          <strong>{{ request.status === 'PENDING' ? 'Aguardando autorização' : request.status === 'APPROVED_MANUAL' ? 'Autorizada para execução manual' : 'Autorizada' }}</strong>
+        </li>
+      </ul>
+    </div>
 
     <ListDetailDialog
       :open="reviewOpen"
       title="Revisar solicitação de ajuste"
       dialog-class="physio-settings-dialog"
-      @close="reviewOpen = false"
+      @close="closeReview"
     >
       <div class="settings-review">
         <p class="settings-notice">
-          Prévia do pedido — não enviado. O envio estará disponível após a integração com o Stenci.
+          {{ canSend ? 'O envio avisa a administração no sino de notificações e aguarda autorização.' : 'Visualização administrativa da solicitação.' }}
         </p>
         <dl>
           <div>
@@ -234,15 +241,15 @@
         </dl>
       </div>
       <template #footer
-        ><button type="button" class="settings-button" @click="reviewOpen = false">
+        ><button type="button" class="settings-button" :disabled="sending" @click="closeReview">
           Continuar preenchendo</button
         ><button
           type="button"
           class="settings-button primary"
-          disabled
-          title="O envio será habilitado após a integração com o Stenci"
+          :disabled="!canSend || sending"
+          @click="send"
         >
-          Enviar solicitação
+          {{ sending ? 'Enviando…' : 'Enviar solicitação' }}
         </button></template
       >
     </ListDetailDialog>
@@ -250,8 +257,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ListDetailDialog from '@/components/ListDetailDialog.vue'
+import { usePhysioAccess } from '@/composables/usePhysioAccess'
 import { notify } from '@/composables/useNotifications'
 import { physioDate, type PhysioSession } from '@/utils/physioAgenda'
 
@@ -262,10 +270,17 @@ const props = defineProps<{
   loading: boolean
   loadError: string
   developmentMode?: boolean
+  canSend: boolean
 }>()
 const emit = defineEmits<{ loadDate: [date: string] }>()
 const formElement = ref<HTMLFormElement | null>(null)
 const reviewOpen = ref(false)
+const sending = ref(false)
+const labels: Record<string, string> = { alterar: 'Alterar horário', adicionar: 'Adicionar horário', bloquear: 'Bloquear horário' }
+type ScheduleRequest = { id: number; scheduleName: string; action: string; date: string; status: string }
+const requests = ref<ScheduleRequest[]>([])
+const { api } = usePhysioAccess()
+let lastSend: { body: string; key: string } | null = null
 const form = reactive({
   kind: 'pontual',
   action: 'alterar',
@@ -300,12 +315,42 @@ const selectedDays = computed(() =>
     .map((day) => day.label)
     .join(', '),
 )
-const actionLabel = computed(
-  () =>
-    ({ alterar: 'Alterar horário', adicionar: 'Adicionar horário', bloquear: 'Bloquear horário' })[
-      form.action
-    ],
-)
+const actionLabel = computed(() => labels[form.action])
+onMounted(async () => {
+  if (!props.canSend) return
+  try {
+    const { data } = await api.get('/physio/schedule-requests')
+    const received: ScheduleRequest[] = data.items
+    if (Array.isArray(received)) requests.value = [...new Map([...received, ...requests.value].map(item => [item.id, item])).values()]
+      .sort((left, right) => right.id - left.id).slice(0, 20)
+  } catch (error: any) {
+    notify(error.response?.data?.error || 'Não foi possível consultar suas solicitações.', 'error')
+  }
+})
+
+function closeReview() {
+  if (!sending.value) reviewOpen.value = false
+}
+
+async function send() {
+  if (!props.canSend || sending.value || !reviewOpen.value) return
+  const input = { ...form, days: [...form.days] }
+  const body = JSON.stringify(input)
+  if (lastSend?.body !== body) lastSend = { body, key: crypto.randomUUID() }
+  sending.value = true
+  try {
+    const { data } = await api.post<ScheduleRequest>('/physio/schedule-requests', { ...input, requestKey: lastSend.key })
+    requests.value = [data, ...requests.value.filter(item => item.id !== data.id)].slice(0, 20)
+    form.reason = ''
+    lastSend = null
+    reviewOpen.value = false
+    notify('Solicitação enviada para a administração.', 'success')
+  } catch (error: any) {
+    notify(error.response?.data?.error || 'Não foi possível confirmar o envio. Tente novamente.', 'error')
+  } finally {
+    sending.value = false
+  }
+}
 watch(
   () => props.schedules,
   (schedules) => {

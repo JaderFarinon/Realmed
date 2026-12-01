@@ -91,6 +91,14 @@
           />
         </label>
 
+        <fieldset v-if="isInsurance" class="grid gap-2 rounded-lg border border-gray-200 px-3 py-2 md:col-span-3">
+          <legend class="px-1 text-sm font-semibold text-gray-900">Documentos obrigatórios na Central de Guias</legend>
+          <label v-for="guide in centralGuideSettings" :key="guide.key" class="flex items-center gap-2 text-sm">
+            <input v-model="form[guide.key]" type="checkbox" />
+            {{ guide.label }}
+          </label>
+        </fieldset>
+
         <section
           v-if="isInsurance"
           class="logo-editor md:col-span-3"
@@ -143,6 +151,8 @@
         />
         <p v-else class="text-sm text-gray-600">Seu usuário não tem acesso aos procedimentos deste convênio.</p>
       </section>
+      <InsuranceTransferRates v-if="isInsurance && editingProvider && editTab === 'transfers' && canViewTransfers"
+        :provider-id="Number(editingProvider.id)" :can-edit="canEditTransfers" @busy-change="transfersSaving = $event" />
     </ListDetailDialog>
     <ListDetailDialog
       :open="replicationOpen"
@@ -216,6 +226,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/plugins/axios'
 import InsuranceProcedures from '@/components/InsuranceProcedures.vue'
+import InsuranceTransferRates from '@/components/InsuranceTransferRates.vue'
 import ReplicateInsuranceProcedures from '@/components/ReplicateInsuranceProcedures.vue'
 import PageShell from '@/components/PageShell.vue'
 import DataList from '@/components/DataList.vue'
@@ -223,6 +234,7 @@ import ListDetailDialog from '@/components/ListDetailDialog.vue'
 import { useAuthUser } from '@/composables/useAuthUser'
 import {
   authorizationTypeLabels,
+  centralGuideSettings,
   professionalTypeLabels,
   procedureTypeLabels,
 } from '@/utils/guideLabels'
@@ -235,6 +247,7 @@ const editTab = ref('data'),
   replicationTab = ref('procedures'),
   signerSaving = ref(false),
   proceduresSaving = ref(false),
+  transfersSaving = ref(false),
   signerReplicating = ref(false),
   proceduresReplicating = ref(false)
 const items = ref<Item[]>([]),
@@ -372,6 +385,7 @@ function reset() {
   editing.value = null
   Object.keys(form).forEach((key) => delete form[key])
   form.active = true
+  if (isInsurance.value) for (const guide of centralGuideSettings) form[guide.key] = true
   message.value = ''
   clearPreview()
 }
@@ -401,6 +415,9 @@ async function edit(item: Item) {
   editing.value = item.id
   editTab.value = 'data'
   Object.assign(form, item)
+  if (isInsurance.value) {
+    for (const guide of centralGuideSettings) form[guide.key] = ![false, 0, '0'].includes(item[guide.key])
+  }
   if (isInsurance.value && item.has_logo) {
     currentLogoUrl.value = await fetchLogo(item.id)
     previewUrl.value = currentLogoUrl.value
@@ -502,7 +519,9 @@ const canReplicateProcedures = computed(
   () => canOperational('procedures', 'canView') && canOperational('procedures', 'canCreate'),
 )
 const canReplicateSigner = computed(() => canOperational('insurance_providers', 'canEdit'))
-const formBusy = computed(() => saving.value || signerSaving.value || proceduresSaving.value)
+const canViewTransfers = computed(() => canOperational('financial_transfers', 'canView'))
+const canEditTransfers = computed(() => canOperational('financial_transfers', 'canEdit') && canOperational('insurance_providers', 'canEdit'))
+const formBusy = computed(() => saving.value || signerSaving.value || proceduresSaving.value || transfersSaving.value)
 const replicationBusy = computed(() => signerReplicating.value || proceduresReplicating.value)
 async function openReplication() {
   replicationTab.value = canReplicateProcedures.value ? 'procedures' : 'signer'
@@ -521,6 +540,7 @@ const editTabs = computed(() => [
   { id: 'data', label: 'Dados do convênio', disabled: false },
   { id: 'signer', label: 'Médico assinante', disabled: false },
   { id: 'procedures', label: 'Procedimentos', disabled: !canEditProcedures.value },
+  ...(canViewTransfers.value ? [{ id: 'transfers', label: 'Repasse', disabled: false }] : []),
 ])
 const replicationTabs = computed(() => [
   { id: 'procedures', label: 'Procedimentos', disabled: !canReplicateProcedures.value },

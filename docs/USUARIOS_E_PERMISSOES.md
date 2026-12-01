@@ -1,5 +1,21 @@
 # Usuários e permissões
 
+## Conta do tipo API — 26/11/2026
+
+O mesmo usuário API ativo pode entrar na central `/docs/`, em formulário próprio, para ler guias e baixar materiais. A sessão de documentação tem uma hora e usa cookie protegido, separado do JWT de API. Bloqueio, mudança de tipo/perfil ou troca da senha interrompe essa sessão na próxima consulta. Ler documentação não concede endpoints nem acesso a telas internas. O limite de tentativas é compartilhado com o login da API. Materiais-fonte em `backend/integration-docs`, fora dos arquivos públicos. Ver PORTAL_DOCUMENTACAO.md.
+
+Configurações → Usuários permite criar conta API, autenticação LOCAL e perfil técnico User, sem acesso aos módulos internos, fornecedor ou fisio. Administrador escolhe métodos/caminhos no cadastro ou em Gerenciar permissões, com pesquisa, seleção explícita e salvamento por revisão. Sem seleção a conta não consulta/grava dados. Endpoints novos não ganham acesso automaticamente; não há cascata da matriz de equipe para a API.
+
+POST /api/auth/login retorna JWT com audiência realmed-api-user e duas horas. As rotas de integração aceitam somente esse token e revalidam conta ativa, tipo, senha e concessão exata por chamada. Revogar/bloquear vale na próxima chamada; mudar senha invalida tokens anteriores. JWT administrativo e token estático não substituem a conta API. Acesso interno negado mesmo com matriz de equipe desabilitada.
+
+Matriz em api_user_access e api_user_endpoint_permissions, com transação, lock e auditoria sem senha/token. Tipo da conta imutável; migration não cria contas reais nem concede endpoints. Guia: frontend/public/docs/integracao-whatsapp.html.
+
+## Usuário fornecedor e portal de pedidos — 23/11/2026
+
+O cadastro possui o tipo **Fornecedor**, sempre como conta LOCAL com senha própria e vínculo obrigatório a um fornecedor ativo do estoque. O tipo é imutável; não recebe permissões internas, setor, perfil de estoque ou vínculo de fisioterapeuta. Administradores podem atualizar o fornecedor associado, com auditoria, mas não abrir Gerenciar permissões para essa conta.
+
+No login, a conta abre somente `/fornecedor/pedidos`. O backend limita o token aos endpoints do portal e da própria conta mesmo quando a matriz de permissões da equipe estiver desativada; módulos internos respondem 403 e preservam a sessão. Detalhes em [PORTAL_FORNECEDOR.md](PORTAL_FORNECEDOR.md).
+
 ## Revisão ponta a ponta e dependências confirmadas — 16/11/2026
 
 Usuário com permissões operacionais não precisa ser administrador para abrir os módulos concedidos. Corrigidas duas dependências indevidas: filtros de Tratamentos agora consultam `/guide-processes/filter-options` com `guide_processes/view`, retornando somente IDs/nomes de convênios e profissionais; Modelos consulta `/document-templates/options` com `document_templates/view`. Nenhuma dessas consultas concede acesso aos cadastros completos. Conta LOCAL usa os convênios já cadastrados sem tentar consulta Stenci no carregamento dessa lista.

@@ -27,7 +27,7 @@ const stageCase = `CASE
   WHEN gp.authorization_status = 'DENIED' THEN 'denied'
   WHEN gp.authorization_status = 'PENDING' THEN 'pending'
   WHEN gp.authorization_status = 'IN_PROGRESS' THEN 'authorizing'
-  WHEN gp.continuation_of_id IS NULL AND COALESCE(ev.status,'') <> 'COMPLETED' THEN 'assessment'
+  WHEN gp.continuation_of_id IS NULL AND gp.legacy_continuation=0 AND COALESCE(ev.status,'') <> 'COMPLETED' THEN 'assessment'
   WHEN gp.authorization_status = 'READY' THEN 'ready'
   ELSE 'preparation' END`;
 function filterStage(query, key) {

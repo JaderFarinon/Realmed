@@ -1,11 +1,11 @@
 <template>
   <main class="booking-page">
-    <header class="booking-header"><span class="booking-brand">REALMED<span>Cuidado em movimento</span></span><span class="booking-unit">Realmed Matriz</span></header>
+    <header class="booking-header"><span class="booking-brand">REALMED<span>Cuidado em movimento</span></span><span class="booking-unit">{{ selectedLocation?.name || 'Realmed' }}</span></header>
     <div class="booking-content">
       <div class="booking-intro"><span class="booking-eyebrow">AGENDAMENTO ONLINE</span><h1>Sua avaliação começa aqui.</h1><p>Este agendamento é para avaliação. As sessões de fisioterapia são agendadas na clínica após a avaliação.</p></div>
       <section ref="card" class="booking-card" aria-label="Agendar avaliação" :aria-busy="busy">
         <ol class="booking-progress" aria-label="Etapas do agendamento"><li v-for="(label, index) in steps" :key="label" :class="{ current: step === index + 1, done: step > index + 1 }" :aria-current="step === index + 1 ? 'step' : undefined"><span>{{ step > index + 1 ? '✓' : index + 1 }}</span>{{ label }}</li></ol>
-        <div class="booking-preparation" role="note"><strong>Confirmação online em preparação</strong><p>{{ config?.enabled ? 'Consulte as datas e os horários de avaliação da Matriz.' : 'As agendas estão sendo preparadas para consulta.' }} A confirmação ainda não está disponível; escolher um horário não faz uma reserva.</p></div>
+        <div v-if="config?.enabled && !config.confirmationEnabled" class="booking-preparation" role="note"><strong>Confirmação online indisponível</strong><p>{{ config.confirmationMessage }}</p></div>
         <div v-if="initialLoading" class="booking-state" role="status">Carregando informações da clínica…</div>
         <div v-else-if="!config?.enabled" class="booking-state"><h2>Estamos preparando sua agenda</h2><p>{{ error || 'As agendas de avaliação ainda estão sendo configuradas. Para agendar, entre em contato com a recepção.' }}</p><p v-if="config?.contact">{{ config.contact }}</p><button class="booking-secondary" :disabled="busy" @click="loadConfig">Tentar novamente</button></div>
         <template v-else>
@@ -25,7 +25,9 @@
             <fieldset :disabled="busy" class="booking-form-grid">
               <label class="booking-wide" for="booking-name">Nome completo<input id="booking-name" v-model="form.name" autocomplete="name" maxlength="160" :readonly="existing && Boolean(originalName)" required /></label>
               <label for="booking-birth">Data de nascimento<input id="booking-birth" v-model="form.birthDate" type="date" min="1900-01-01" :max="config.minDate" :readonly="existing" required /></label>
+              <label v-if="!existing && config.confirmationEnabled" for="booking-gender">Sexo para cadastro<select id="booking-gender" v-model="form.gender" required><option value="" disabled>Selecione</option><option value="female">Feminino</option><option value="male">Masculino</option></select></label>
               <label for="booking-phone">Celular com DDD<input id="booking-phone" v-model="form.phone" type="tel" autocomplete="tel-national" placeholder="(41) 99999-9999" maxlength="20" required /></label>
+              <label for="booking-place">Unidade<select id="booking-place" aria-label="Unidade" v-model="form.placeId" required><option value="" disabled>Selecione a unidade</option><option v-for="unit in locations" :key="unit.placeId" :value="unit.placeId">{{ unit.name }}</option></select></label>
               <label for="booking-insurance">Convênio<select id="booking-insurance" v-model="selectedInsurance" required @change="changeInsurance"><option value="" disabled>Selecione o convênio</option><option v-for="name in insuranceNames" :key="name">{{ name }}</option></select></label>
               <label for="booking-plan">Plano<select id="booking-plan" v-model="form.insuranceKey" :disabled="!selectedInsurance" required><option value="" disabled>Selecione o plano</option><option v-for="plan in insurancePlans" :key="plan.key" :value="plan.key">{{ plan.planName }}</option></select></label>
               <label for="booking-card">Carteirinha <span v-if="!selectedPlan?.cardRequired">(opcional)</span><input id="booking-card" v-model="form.cardNumber" maxlength="80" :required="selectedPlan?.cardRequired" autocomplete="off" /></label>
@@ -46,20 +48,29 @@
               <p v-if="slots.length && !slots.some(slotAvailable)" class="booking-help">Não há horários disponíveis nesta data para seu convênio/plano. Escolha outro dia.</p>
               <div class="booking-slots" aria-label="Horários de avaliação"><button v-for="slot in slots" :key="slot.time" type="button" :disabled="!slotAvailable(slot)" :class="{ selected: selectedTime === slot.time }" :aria-pressed="selectedTime === slot.time" @click="selectedTime = slot.time"><strong>{{ slot.time }}</strong><span>{{ slotAvailable(slot) ? 'Disponível' : 'Ocupado' }}</span></button></div>
             </template>
-            <div class="booking-actions"><button class="booking-primary" :disabled="busy || !selectedTime || !slots.some(s => s.time === selectedTime && slotAvailable(s))" @click="step = 4">Revisar agendamento<span aria-hidden="true">→</span></button><button class="booking-text" :disabled="busy" @click="step = 2">Alterar meus dados</button></div>
+            <div class="booking-actions"><button class="booking-primary" :disabled="busy || !selectedStillAvailable" @click="review">Revisar agendamento<span aria-hidden="true">→</span></button><button class="booking-text" :disabled="busy" @click="step = 2">Alterar meus dados</button></div>
           </div>
           <div v-else>
-            <h2>Confira antes de confirmar</h2><p class="booking-help">O horário escolhido ainda não está reservado.</p>
-            <dl class="booking-summary"><div><dt>Paciente</dt><dd>{{ form.name }}</dd></div><div><dt>Convênio e plano</dt><dd>{{ selectedPlan?.insuranceName }} · {{ selectedPlan?.planName }}</dd></div><div><dt>Avaliação</dt><dd>{{ formattedDate(date) }} às {{ selectedTime }}<small>Duração de 20 minutos</small></dd></div><div><dt>Unidade</dt><dd>Realmed Matriz<small>{{ config.address }}</small></dd></div><div v-if="config.contact"><dt>Recepção</dt><dd>{{ config.contact }}</dd></div></dl>
-            <p v-if="!selectedStillAvailable" class="booking-error">Este horário precisa ser consultado novamente.</p>
-            <div class="booking-confirmation-note"><strong>Nenhum agendamento foi realizado</strong><p>{{ config.confirmationMessage }}</p></div>
-            <button class="booking-primary" disabled aria-describedby="booking-confirmation-help">Confirmar agendamento</button><p id="booking-confirmation-help" class="booking-help">A confirmação será habilitada quando a integração de agendamento estiver concluída.</p>
-            <button class="booking-text" :disabled="busy" @click="step = 3; loadAvailability()">Alterar data ou horário</button><button class="booking-text" :disabled="busy" @click="step = 2">Alterar meus dados</button>
+            <h2>{{ confirmed ? 'Avaliação agendada' : checkingResult ? 'Confirmação em conferência' : 'Confira antes de confirmar' }}</h2>
+            <p v-if="confirmed" class="booking-help" role="status">Protocolo {{ confirmed.protocol }}. Sua avaliação foi confirmada.</p>
+            <p v-else-if="!checkingResult" class="booking-help">O horário escolhido ainda não está reservado.</p>
+            <dl class="booking-summary"><div><dt>Paciente</dt><dd>{{ form.name }}</dd></div><div><dt>Convênio e plano</dt><dd>{{ selectedPlan?.insuranceName }} · {{ selectedPlan?.planName }}</dd></div><div><dt>Avaliação</dt><dd>{{ formattedDate(date) }} às {{ selectedTime }}<small>Duração de 20 minutos</small></dd></div><div><dt>Unidade</dt><dd>{{ selectedLocation?.name }}<small>{{ selectedLocation?.address }}</small></dd></div><div v-if="config.contact"><dt>Recepção</dt><dd>{{ config.contact }}</dd></div></dl>
+            <template v-if="!confirmed">
+              <template v-if="checkingResult">
+                <p class="booking-confirmation-note" role="status">Confira o resultado antes de tentar outro horário. Se a confirmação continuar em conferência, fale com a recepção.</p>
+                <button class="booking-primary" :disabled="busy" @click="checkResult">Conferir resultado</button>
+              </template>
+              <template v-else>
+                <p v-if="quote && quoteExpired" class="booking-error">A revisão expirou. Consulte o horário novamente.</p>
+                <button class="booking-primary" :disabled="busy || !config.confirmationEnabled || !quote || quoteExpired" @click="confirmBooking">{{ busy ? 'Confirmando…' : 'Confirmar agendamento' }}</button>
+                <button class="booking-text" :disabled="busy" @click="step = 3; loadAvailability()">Alterar data ou horário</button><button class="booking-text" :disabled="busy" @click="step = 2">Alterar meus dados</button>
+              </template>
+            </template>
           </div>
           <p v-if="error" class="booking-error" role="alert">{{ error }}</p>
         </template>
       </section>
-      <footer class="booking-footer"><strong>Realmed Matriz</strong><span v-if="config?.address">{{ config.address }}</span><span v-if="config?.contact">{{ config.contact }}</span><p>Alterações e cancelamentos de agendamentos são tratados pela recepção.</p></footer>
+      <footer class="booking-footer"><strong>{{ selectedLocation?.name || 'Realmed' }}</strong><span v-if="selectedLocation?.address">{{ selectedLocation.address }}</span><span v-if="config?.contact">{{ config.contact }}</span><p>Alterações e cancelamentos de agendamentos são tratados pela recepção.</p></footer>
     </div>
   </main>
 </template>
@@ -67,9 +78,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import axios from 'axios'
 import { notify } from '@/composables/useNotifications'
-type Insurance = { key: string; insuranceName: string; planName: string; cardRequired: boolean; expiryRequired: boolean }
+type Insurance = { key: string; insuranceName: string; planName: string; cardRequired: boolean; expiryRequired: boolean; placeIds?:string[] }
 type Slot = { time: string; available: boolean; label: string }
-type Config = { enabled: boolean; minDate: string; maxDate: string; serverNow: string; address: string; contact: string; confirmationMessage: string }
+type Config = { enabled: boolean; confirmationEnabled: boolean; minDate: string; maxDate: string; serverNow: string; address: string; contact: string; confirmationMessage: string }
+type Quote = { token: string; expiresAt: string; startDate: string; unit: string; address: string }
+type BookingResult = { status: 'confirmed'; protocol: string } | { status: 'failed' | 'review' | 'not_submitted' }
 const origin = (import.meta.env.VITE_API_URL || 'http://localhost:3005').replace(/\/+$/, '')
 // Intentionally independent of staff JWT/interceptors. Context and personal data live only in memory.
 const api = axios.create({ baseURL: `${/\/api$/i.test(origin) ? origin : origin + '/api'}/public/evaluation-booking`, timeout: 90000 })
@@ -78,13 +91,18 @@ const steps = ['Identificação', 'Seus dados', 'Horário', 'Revisão']
 const card = ref<HTMLElement>()
 const config = ref<Config>(), step = ref(1), busy = ref(false), initialLoading = ref(true), error = ref(''), availabilityError = ref('')
 const cpf = ref(''), birthCheck = ref(''), contextToken = ref(''), needsBirthDate = ref(false), existing = ref(false), originalName = ref('')
-const form = reactive({ name: '', birthDate: '', phone: '', insuranceKey: '', cardNumber: '', cardExpiry: '' })
+const form = reactive({ name: '', birthDate: '', phone: '', gender: '', insuranceKey: '', cardNumber: '', cardExpiry: '', placeId:'' })
+const quote = ref<Quote>(), confirmed = ref<Extract<BookingResult, {status: 'confirmed'}>>(), checkingResult = ref(false)
+const locations = ref<{placeId:string;name:string;address:string}[]>([])
+const selectedLocation = computed(()=>locations.value.find(x=>x.placeId===form.placeId))
 const insurances = ref<Insurance[]>([]), selectedInsurance = ref(''), date = ref(''), selectedTime = ref(''), slots = ref<Slot[]>([])
 const serverTime = ref(0), clockAnchor = ref(0), elapsed = ref(0)
 let timer: ReturnType<typeof setInterval> | undefined
 const currentTime = computed(() => serverTime.value + elapsed.value)
-const insuranceNames = computed(() => [...new Set(insurances.value.map(i => i.insuranceName))])
-const insurancePlans = computed(() => insurances.value.filter(i => i.insuranceName === selectedInsurance.value))
+const quoteExpired = computed(() => Boolean(quote.value && Date.parse(quote.value.expiresAt) <= currentTime.value))
+const locationInsurances = computed(()=>insurances.value.filter(i=>!form.placeId||!i.placeIds||i.placeIds.includes(form.placeId)))
+const insuranceNames = computed(() => [...new Set(locationInsurances.value.map(i => i.insuranceName))])
+const insurancePlans = computed(() => locationInsurances.value.filter(i => i.insuranceName === selectedInsurance.value))
 const selectedPlan = computed(() => insurances.value.find(i => i.key === form.insuranceKey))
 const selectedStillAvailable = computed(() => slots.value.some(s => s.time === selectedTime.value && slotAvailable(s)))
 const quickDates = computed(() => { if (!config.value) return []; return Array.from({ length: 7 }, (_, i) => new Date(Date.parse(config.value!.minDate + 'T12:00:00Z') + i * 86400000).toISOString().slice(0, 10)).filter(d => d <= config.value!.maxDate) })
@@ -98,12 +116,12 @@ async function run(action: () => Promise<void>) {
   if (busy.value) return
   busy.value = true; error.value = ''
   try { await action() } catch (e: any) {
-    if (!axios.isCancel(e)) { error.value = e.response?.data?.error || 'Não foi possível concluir a consulta. Tente novamente.'; notify(error.value, 'error'); if (e.response?.status === 410) reset() }
+    if (!axios.isCancel(e)) { error.value = e.response?.data?.error || 'Não foi possível concluir a consulta. Tente novamente.'; notify(error.value, 'error'); if (e.response?.status === 410 && !checkingResult.value) reset() }
   } finally { busy.value = false }
 }
 async function loadConfig() { await run(async () => { config.value = (await api.get('/config', { signal: controller.signal })).data; syncClock(config.value!.serverNow); date.value ||= config.value!.minDate }); initialLoading.value = false }
 async function loadCatalogs() {
-  const data = await post('/catalogs'); insurances.value = data.insurances; existing.value = data.existing
+  const data = await post('/catalogs'); insurances.value = data.insurances; existing.value = data.existing; locations.value = data.locations || []; form.placeId = locations.value.length===1?locations.value[0]!.placeId:''
   if (data.patient) Object.assign(form, data.patient)
   originalName.value = data.patient?.name || ''; selectedInsurance.value = selectedPlan.value?.insuranceName || ''; step.value = 2
 }
@@ -116,12 +134,45 @@ async function fetchAvailability() {
   catch (e: any) { availabilityError.value = e.response?.data?.error || 'Não foi possível consultar os horários. Tente novamente.'; throw e }
 }
 async function loadAvailability() { await run(fetchAvailability) }
+async function review() {
+  await run(async () => {
+    if (config.value?.confirmationEnabled) quote.value = await post('/quote', { date: date.value, time: selectedTime.value })
+    step.value = 4
+  })
+}
+function showResult(result: BookingResult) {
+  if (result.status === 'confirmed') {
+    confirmed.value = result
+    checkingResult.value = false
+  } else if (result.status === 'failed' || result.status === 'not_submitted') {
+    checkingResult.value = false
+    quote.value = undefined
+    error.value = 'A confirmação não foi concluída. Consulte os horários para tentar novamente.'
+  }
+}
+async function confirmBooking() {
+  if (!quote.value || checkingResult.value) return
+  const token = quote.value.token
+  await run(async () => {
+    checkingResult.value = true
+    try { showResult(await post('/confirm', { token, confirmed: true })) }
+    catch (e: any) {
+      if (e.response?.status === 409 && !['BOOKING_BUSY', 'BOOKING_CONFIRMATION_STARTED'].includes(e.response?.data?.code)) {
+        checkingResult.value = false
+        quote.value = undefined
+      }
+      throw e
+    }
+  })
+}
+async function checkResult() { await run(async () => showResult(await post('/result'))) }
 function selectDate(day: string) { date.value = day; void loadAvailability() }
 function reset() {
   if (contextToken.value) void api.delete('/context', { headers: { 'X-Booking-Context': contextToken.value } }).catch(() => {})
-  contextToken.value = ''; needsBirthDate.value = false; existing.value = false; step.value = 1; birthCheck.value = ''; slots.value = []; selectedTime.value = ''; selectedInsurance.value = ''; Object.assign(form, { name: '', birthDate: '', phone: '', insuranceKey: '', cardNumber: '', cardExpiry: '' })
+  contextToken.value = ''; needsBirthDate.value = false; existing.value = false; step.value = 1; birthCheck.value = ''; slots.value = []; selectedTime.value = ''; selectedInsurance.value = ''; quote.value = undefined; confirmed.value = undefined; checkingResult.value = false; Object.assign(form, { name: '', birthDate: '', phone: '', gender: '', insuranceKey: '', cardNumber: '', cardExpiry: '' })
 }
-function visible() { if (!document.hidden && step.value >= 3 && contextToken.value) { step.value = 3; void loadAvailability() } }
+function visible() { if (!document.hidden && step.value === 3 && !busy.value && contextToken.value) void loadAvailability() }
+watch(() => form.placeId, () => { if (!locationInsurances.value.some(x=>x.key===form.insuranceKey)) {form.insuranceKey='';selectedInsurance.value=''}; slots.value=[]; selectedTime.value='' })
 watch(step, async () => { await nextTick(); const heading = card.value?.querySelector('h2'); if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); heading.scrollIntoView({ block: 'start' }) } })
 onMounted(() => { void loadConfig(); timer = setInterval(() => { elapsed.value = performance.now() - clockAnchor.value }, 1000); document.addEventListener('visibilitychange', visible) })
 onBeforeUnmount(() => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', visible); if (contextToken.value) void api.delete('/context', { headers: { 'X-Booking-Context': contextToken.value } }).catch(() => {}) })

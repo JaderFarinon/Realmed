@@ -6,6 +6,23 @@ const config = { ...r.DEFAULT_CONFIG, enabled: true, scheduleIds: ['evaluation']
 const options = { schedules: [{ id: 'evaluation' }], services: [{ id: 'consultation', scheduleIds: ['evaluation'], insuranceIds: ['insurance'] }], insurances: [{ key: 'insurance:plan', insuranceId: 'insurance', planId: 'plan', insuranceName: 'Convênio teste', planName: 'Plano teste', scheduleIds: ['evaluation'] }] };
 const row = (start = '08:00', end = '08:20', extra = {}) => ({ scheduleId: 'evaluation', startDate: date + 'T' + start, endDate: date + 'T' + end, status: 'available', occupied: false, isSlot: false, planIds: ['plan'], ...extra });
 const grid = (rows, changes = {}) => r.makeGrid({ date, config, options, insuranceKey: 'insurance:plan', calendars: { evaluation: rows }, now, ...changes });
+test('three Realmed locations preserve addresses, explicit choice and schedule isolation', () => {
+  const multi={...config,scheduleIds:['evaluation','hauer','tatuquara'],address:'Endereço Matriz',unitAddresses:{hauer:'Endereço Hauer',tatuquara:'Endereço Tatuquara'}};
+  const catalogs={...options,schedules:[{id:'evaluation',placeId:'matrix',placeName:'Realmed Matriz'},{id:'hauer',placeId:'hauer',placeName:'Realmed Hauer'},{id:'tatuquara',placeId:'tatuquara',placeName:'Realmed Tatuquara'}]};
+  assert.equal(r.bookingLocations(multi,catalogs).length,3);
+  assert.throws(()=>r.scopeLocation(multi,catalogs),{code:'BOOKING_LOCATION_REQUIRED'});
+  assert.throws(()=>r.scopeLocation(multi,catalogs,'unknown'),{code:'BOOKING_LOCATION_REQUIRED'});
+  const hauer=r.scopeLocation(multi,catalogs,'hauer');
+  assert.deepEqual(hauer.scheduleIds,['hauer']);assert.equal(hauer.address,'Endereço Hauer');assert.equal(hauer.unit,'Realmed Hauer');
+  assert.equal(r.scopeLocation({...multi,unitAddresses:{}},catalogs,'hauer').address,'','Never use the Matriz address in another unit');
+  assert.deepEqual(multi.scheduleIds,['evaluation','hauer','tatuquara']);
+});
+test('patient cannot select a plan supported only in another unit', () => {
+  const multi={...config,scheduleIds:['evaluation','hauer']},catalogs={...options,schedules:[{id:'evaluation',placeId:'matrix',placeName:'Realmed Matriz'},{id:'hauer',placeId:'hauer',placeName:'Realmed Hauer'}],services:[{...options.services[0],scheduleIds:['evaluation','hauer']}]};
+  const input={name:'Paciente Teste',birthDate:'1990-01-01',phone:'41999991234',insuranceKey:'insurance:plan',placeId:'hauer'};
+  assert.throws(()=>r.normalizeDetails(input,{},multi,catalogs,now),{code:'BOOKING_LOCATION_INSURANCE_INVALID'});
+  assert.equal(r.normalizeDetails({...input,placeId:'matrix'},{},multi,catalogs,now).placeId,'matrix');
+});
 test('CPF checksum, repeated digits and exact dates', () => {
   assert.ok(r.validCpf('529.982.247-25')); assert.ok(!r.validCpf('52998224724')); assert.ok(!r.validCpf('11111111111')); assert.ok(!r.validCpf(''));
   assert.equal(r.dateOnly('2026-02-30'), null); assert.equal(r.dateOnly('2028-02-29'), '2028-02-29');
@@ -19,7 +36,8 @@ test('20 minute grid, empty is occupied, cutoff inclusivity and closing at 20h',
 });
 test('slot coverage, reservations, overlap, insurance, malformed and unrelated agenda fail closed', () => {
   assert.equal(grid([row('08:00', '08:10')])[0].available, false);
-  assert.equal(grid([row('08:00', '08:10'), row('08:10', '08:20')])[0].available, true);
+  assert.equal(grid([row('08:00', '08:10'), row('08:10', '08:20')])[0].available, false, 'Availability must not advertise a fragmented position that book rejects');
+  assert.equal(grid([row('08:00','08:40')])[0].available,false,'A larger position is not an exact 20-minute booking contract');
   for (const change of [{ occupied: true }, { status: 'blocked' }, { planIds: [] }, { planIds: ['insurance'] }, { planIds: null }, { isSlot: true }, { scheduleId: 'physio' }, { startDate: date + 'T25:00:00' }]) assert.equal(grid([row('08:00', '08:20', change)])[0].available, false);
   assert.equal(grid([row(), row('08:10', '08:30', { status: 'confirmed', occupied: true })])[0].available, false);
   assert.throws(() => grid([], { calendars: {} }), /agenda completa/);
@@ -58,7 +76,7 @@ test('restricted connector matches exact CPF, rejects duplicate/inconsistent reg
   records.push({ ...patient, id: 'p2' }); await assert.rejects(() => connector.lookup(config, '52998224725'), { code: 'BOOKING_PATIENT_REVIEW' });
   records = [{ ...patient, birthDate: null }]; await assert.rejects(() => connector.lookup(config, '52998224725'), { code: 'BOOKING_PATIENT_REVIEW' });
   records = []; hasMore = true; await assert.rejects(() => connector.lookup(config, '52998224725'), { code: 'BOOKING_UPSTREAM_INCOMPLETE' });
-  failed = true; await assert.rejects(() => connector.lookup(config, '52998224725')); assert.equal(logins, logouts); assert.equal(connector.confirm, undefined);
+  failed = true; await assert.rejects(() => connector.lookup(config, '52998224725')); assert.equal(logins, logouts); assert.equal(connector.confirm, undefined); assert.equal(typeof connector.book, 'function');
 });
 test('connector uses only confirmed GET contracts and strips other patients', async () => {
   const calls = [], raw = { ...row(), patient: null, id: null, reserves: 1, available: { insurancePlans: ['plan'] } };

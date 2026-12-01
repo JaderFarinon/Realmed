@@ -3,6 +3,12 @@ const assert = require('node:assert/strict')
 const http = require('node:http')
 const express = require('express')
 const jwt = require('jsonwebtoken')
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path')
+// These HTTP unit tests must never read the installation's private environment or database.
+const unitEnvironment = fs.mkdtempSync(path.join(os.tmpdir(), 'realmed-transient-unit-'))
+const unitEnvironmentFile = path.join(unitEnvironment, '.env')
+fs.writeFileSync(unitEnvironmentFile, 'JWT_SECRET=test-transient-secret\nPERMISSIONS_ENABLED=false\nDB_HOST=127.0.0.1\nDB_USER=unused\nDB_PASS=unused\nDB_NAME=unused\nDB_PORT=3306\n', {mode:0o600})
+process.env.DOTENV_CONFIG_PATH = unitEnvironmentFile
 process.env.JWT_SECRET = 'test-transient-secret'
 process.env.PERMISSIONS_ENABLED = 'false'
 const StenciClient = require('../../integrations/stenci/StenciClient')
@@ -11,6 +17,13 @@ const { withTransientStenci, detachedService, operationKey, CACHE_TTL_MS } = req
 const { StenciSessionStore } = require('../services/StenciSessionStore')
 const { createAuthRouter } = require('../routes/auth')
 const { createStenciRouter, knex } = require('../routes/stenci')
+assert.equal(require('../knexfile').development.connection.database, 'unused', 'Knex must use the isolated environment too')
+const rolePool = require('../db'), originalRoleQuery = rolePool.query
+rolePool.query = async (sql, values) => {
+  assert.match(sql, /^SELECT role, status, account_type, supplier_id FROM users WHERE id = \? LIMIT 1$/)
+  assert.deepEqual(values, [1])
+  return [[{role:'admin',status:'active',account_type:'STAFF',supplier_id:null}]]
+}
 const config = { enabled: true, apiXBaseUrl: 'https://x.example', apiBaseUrl: 'https://api.example', branchId: 'branch', timeoutMs: 1000 }
 const silent = { info() {}, error() {} }
 async function serverWith(routers, run) {
@@ -20,7 +33,12 @@ async function serverWith(routers, run) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   try { await run(`http://127.0.0.1:${server.address().port}`) } finally { await new Promise(resolve => server.close(resolve)) }
 }
-test.after(async () => { await knex.destroy() })
+test.after(async () => {
+  await knex.destroy(); rolePool.query = originalRoleQuery; await rolePool.end()
+  assert.equal(path.dirname(path.resolve(unitEnvironment)), path.resolve(os.tmpdir()))
+  assert.ok(path.basename(unitEnvironment).startsWith('realmed-transient-unit-'))
+  fs.rmSync(unitEnvironment, {recursive:true,force:true})
+})
 
 test('login encrypts credentials and HTTP treatment lookups reuse them without a password prompt or an open external session',async()=>{
   const store=new StenciSessionStore();let logins=0,logouts=0,active=0

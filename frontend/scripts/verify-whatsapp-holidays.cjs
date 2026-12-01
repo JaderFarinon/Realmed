@@ -1,0 +1,46 @@
+const assert=require('node:assert/strict')
+const {chromium}=require(process.env.REALMED_PLAYWRIGHT_ROOT||'C:/Users/jader/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
+const {prepare}=require('./verify-screen-pattern.cjs')
+;(async()=>{
+ const browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'})
+ try{
+  const page=await browser.newPage({viewport:{width:1024,height:768}}),errors=[];page.on('pageerror',e=>errors.push(e.message))
+  await prepare(page,{id:1,role:'admin',name:'Administrador de teste',permissionsEnabled:true,permissions:[]})
+  const places=['Matriz','Hauer','Tatuquara'].map((name,i)=>({placeId:(i+1).toString().repeat(24),name,address:'Endereço de teste'}))
+  let saved=null,reject=true,writes=0
+  await page.route('**/api/whatsapp/locations',r=>r.fulfill({json:{items:places}}))
+  await page.route('**/api/whatsapp/events**',async r=>{
+   if(r.request().method()==='GET')return r.fulfill({json:{items:saved?[saved]:[],pagination:{total:saved?1:0}}})
+   const input=r.request().postDataJSON();writes++
+   if(reject)return r.fulfill({status:422,json:{error:'Falha de teste; revise o cadastro.'}})
+   saved={...input,id:1,revision:1,start_date:input.startDate,end_date:input.endDate,notificationDate:'2030-12-10'}
+   return r.fulfill({status:201,json:saved})
+  })
+  await page.goto((process.env.REALMED_UI_TEST_URL||'http://127.0.0.1:5198')+'/atendimento-whatsapp')
+  const addEvent=page.getByRole('button',{name:'Novo evento',exact:true})
+  assert.equal(await addEvent.locator('svg path').getAttribute('d'),'M12 5v14M5 12h14')
+  await addEvent.click()
+  const dialog=page.getByRole('dialog').filter({hasText:'Novo evento'})
+  await dialog.locator('label').filter({hasText:/^Tipo/}).locator('select').selectOption('RECESS')
+  await dialog.getByText(/último dia fechado no campo Fim/).waitFor()
+  await dialog.getByLabel('Nome',{exact:true}).fill('Recesso de teste')
+  await dialog.getByLabel('Início',{exact:true}).fill('2030-12-20');await dialog.getByLabel('Fim',{exact:true}).fill('2030-12-22')
+  await dialog.getByLabel('Matriz',{exact:true}).check();await dialog.getByLabel('Tatuquara',{exact:true}).check()
+  await dialog.getByLabel('Avisar quantos dias antes do início?').fill('10')
+  await dialog.locator('label').filter({hasText:/^Situação/}).locator('select').selectOption('ACTIVE')
+  await dialog.getByText('Aviso em 10/12/2030.',{exact:false}).waitFor()
+  assert.equal(await dialog.getByText('Público da campanha',{exact:true}).count(),0)
+  await dialog.getByRole('button',{name:'Salvar',exact:true}).click()
+  await page.getByText('Falha de teste; revise o cadastro.',{exact:true}).waitFor()
+  assert.equal(await dialog.getByLabel('Nome',{exact:true}).inputValue(),'Recesso de teste');assert.equal(await dialog.getByLabel('Tatuquara',{exact:true}).isChecked(),true)
+  reject=false;await dialog.getByRole('button',{name:'Salvar',exact:true}).click()
+  await page.getByRole('status').filter({hasText:'Evento salvo.'}).waitFor()
+  assert.equal(writes,2);assert.deepEqual(saved.placeIds,[places[0].placeId,places[2].placeId]);assert.equal(saved.advanceDays,10);assert.equal(saved.type,'RECESS')
+  await page.locator('.list-table tbody tr[aria-selected]').first().click()
+  await page.getByRole('button',{name:'Editar evento',exact:true}).click()
+  const edit=page.getByRole('dialog').filter({hasText:'Editar evento'})
+  assert.equal(await edit.getByLabel('Início',{exact:true}).inputValue(),'2030-12-20');assert.equal(await edit.getByLabel('Fim',{exact:true}).inputValue(),'2030-12-22');assert.equal(await edit.getByLabel('Hauer',{exact:true}).isChecked(),false)
+  for(const width of [1024,768,390]){await page.setViewportSize({width,height:768});await page.waitForTimeout(150);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2))}
+  assert.deepEqual(errors,[]);console.log('PASS holiday UI: interval, selected units, advance date, retained form on error, save/reopen and responsive layout; isolated fixtures only.')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

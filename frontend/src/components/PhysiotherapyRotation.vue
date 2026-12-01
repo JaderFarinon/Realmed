@@ -22,9 +22,21 @@
       <button v-if="admin" type="button" class="btn-secondary" :disabled="busy" @click="configure">
         Agendas participantes
       </button>
+      <RouterLink v-if="canOperational('whatsapp_automation', 'canView')" to="/atendimento-whatsapp" target="_blank" class="btn-secondary">
+        Gerenciar fechamentos da clínica
+      </RouterLink>
     </div>
-    
-    
+    <p v-if="closureSummary && !candidateOpen" class="mt-3 text-sm text-gray-700">{{ closureSummary }}</p>
+    <div v-if="!readonly && nextStartDate" class="mt-3 rounded-lg bg-blue-50 p-3 text-sm">
+      <p role="status" class="font-semibold">Próxima data prevista de início: {{ formatDate(nextStartDate) }}</p>
+      <p class="mt-1 text-gray-700">A data informada não comporta a série. A partir da data sugerida, há vagas para todas as sessões.</p>
+      <button type="button" class="btn-secondary mt-2" :disabled="busy" @click="emit('start-date-suggested', nextStartDate)">
+        Usar esta data
+      </button>
+    </div>
+    <p v-else-if="!readonly && checkedThrough" role="status" class="mt-3 text-sm text-gray-700">
+      Nenhuma data comporta todas as sessões nas agendas consultadas até {{ formatDate(checkedThrough) }}.
+    </p>
     <button v-if="candidate && !candidateOpen && !readonly" type="button" class="btn-secondary mt-3" @click="candidateOpen = true">Rever fisioterapeuta sorteado</button>
     <ListDetailDialog :open="candidateOpen && !!candidate" title="Confirmar fisioterapeuta sorteado" wide @close="!busy && (candidateOpen = false)">
     <div v-if="candidate" class="mt-4">
@@ -35,6 +47,7 @@
         Entre quem tem vaga em todas as sessões dentro de 25 minutos, priorizamos mais vagas
         livres; o rodízio de indicações confirmadas desempata.
       </p>
+      <p v-if="closureSummary" class="mt-2 text-sm text-gray-700">{{ closureSummary }}</p>
       <DataList
         :items="candidate.sessions"
         :columns="columns"
@@ -126,8 +139,8 @@ const props = defineProps<{
   readonly: boolean
   historyVersion?: number
 }>()
-const emit = defineEmits<{ applied: [sessions: any[]]; confirmed: [assignment: any] }>()
-const { authUser } = useAuthUser()
+const emit = defineEmits<{ applied: [sessions: any[]]; confirmed: [assignment: any]; 'start-date-suggested': [date: string] }>()
+const { authUser, canOperational } = useAuthUser()
 const admin = computed(() => ['admin', 'masteradmin'].includes(authUser.value?.role || ''))
 const busy = ref(false),
   error = ref(''),
@@ -140,9 +153,16 @@ const configOpen = ref(false),
   options = ref<any>({ schedules: [], professionals: [] }),
   mappings = ref<Record<string, string>>({})
 const candidateOpen = ref(false), scheduled = ref(false), rotationHistory = ref<any[]>([]), historyError = ref('')
+const nextStartDate = ref(''), checkedThrough = ref('')
+const formatDate = (value: string) => value.split('-').reverse().join('/')
+const skippedPeriods = ref<Array<{ startDate: string; endDate: string }>>([])
+const closureSummary = computed(() => skippedPeriods.value.length
+  ? `Fechamentos considerados: ${skippedPeriods.value.map(period => `${formatDate(period.startDate)} a ${formatDate(period.endDate)}`).join(' · ')}. As sessões seguem após a reabertura.`
+  : '')
 const historyColumns = [
   {key:'created_at',label:'Data e hora',format:(value:string)=>new Date(value).toLocaleString('pt-BR')},
   {key:'label',label:'Registro'},
+  {key:'next_start_date',label:'Data sugerida',format:(value:string|null)=>value ? formatDate(value) : '—'},
   {key:'professional_name',label:'Fisioterapeuta sorteado'},
   {key:'schedule_name',label:'Agenda'},
   {key:'user_name',label:'Responsável'},
@@ -153,7 +173,7 @@ async function loadHistory() {
   catch { historyError.value='Não foi possível carregar o histórico do sorteio. Atualize a página para tentar novamente.' }
 }
 const columns = [
-  { key: 'date', label: 'Data', format: (v: string) => v.split('-').reverse().join('/') },
+  { key: 'date', label: 'Data', format: formatDate },
   { key: 'requested_time', label: 'Desejado' },
   { key: 'session_time', label: 'Sessão' },
   { key: 'stenci_time', label: 'Vaga no Stenci' },
@@ -171,6 +191,9 @@ watch(
     candidateOpen.value = false
     scheduled.value = false
     token.value = ''
+    nextStartDate.value = ''
+    checkedThrough.value = ''
+    skippedPeriods.value = []
     message.value = ''
     error.value = ''
   },
@@ -191,15 +214,27 @@ async function suggest() {
   error.value = ''
   message.value = ''
   candidate.value = null
+  candidateOpen.value = false
   token.value = ''
   scheduled.value = false
+  nextStartDate.value = ''
+  checkedThrough.value = ''
+  skippedPeriods.value = []
+  const criteria = request.value, processId = props.processId
   try {
     const result = (
-      await api.post(`/guide-processes/${props.processId}/rotation/suggest`, request.value)
+      await api.post(`/guide-processes/${processId}/rotation/suggest`, criteria)
     ).data
+    if (request.value !== criteria || props.processId !== processId || props.readonly) {
+      await loadHistory()
+      return
+    }
     candidate.value = result.candidates[0] || null
-    token.value = result.token
-    message.value = result.message
+    token.value = result.token || ''
+    nextStartDate.value = result.nextStartDate || ''
+    checkedThrough.value = result.checkedThrough || ''
+    skippedPeriods.value = result.skippedPeriods || []
+    if (!nextStartDate.value && !checkedThrough.value) message.value = result.message || ''
     candidateOpen.value = !!candidate.value
     await loadHistory()
   } catch (e: any) {
@@ -219,10 +254,16 @@ async function confirm() {
     assignment.value = result.assignment
     candidateOpen.value = false
     scheduled.value = false
+    const requestedStart = props.startDate
+    if (requestedStart && skippedPeriods.value.some(period => period.startDate <= requestedStart && requestedStart <= period.endDate)) {
+      emit('start-date-suggested', result.assignment.sessions[0].date)
+    }
     emit('applied', result.assignment.sessions)
     emit('confirmed', result.assignment)
     candidate.value = null
     token.value = ''
+    nextStartDate.value = ''
+    checkedThrough.value = ''
     message.value =
       'Indicação registrada. Fisioterapeuta executor preenchido na Central de Guias, que permanece aberta para conferência. Salve a avaliação para manter os horários sugeridos.'
     await loadHistory()
@@ -268,6 +309,9 @@ async function saveMappings() {
     configOpen.value = false
     candidate.value = null
     token.value = ''
+    nextStartDate.value = ''
+    checkedThrough.value = ''
+    skippedPeriods.value = []
     message.value = 'Agendas participantes atualizadas.'
   } catch (e: any) {
     configError.value = e.response?.data?.error || 'Não foi possível salvar as agendas.'

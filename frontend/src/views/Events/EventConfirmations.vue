@@ -1,10 +1,9 @@
 <template>
-  <PageShell :title="event?.name || 'Confraternização 2026'" subtitle="Confirmações de presença e acompanhantes" list>
     <DataList v-model:selected="selected" :items="items" :columns="columns" :actions="actions" :loading="loading" :server-total="total" :page="page" selection-key="participant_name" bounded :row-height="58" :empty-text="emptyText" @update:page="changePage" @update:page-size="changeSize" @row-dblclick="openDetails">
       <template #tabs>
         <div class="event-context">
           <p v-if="event">{{ dateOnly(event.event_date) }} · {{ event.event_time }} · {{ event.location_name }} <span class="text-gray-500">— {{ event.address }}</span></p>
-          <div class="event-counts" aria-label="Totais do evento"><span>Confirmações <b>{{ summary.confirmations }}</b></span><span>Acompanhantes <b>{{ summary.companions }}</b></span><span>Total de pessoas <b>{{ summary.total_people }}</b></span></div>
+          <div v-if="event" class="event-counts" aria-label="Totais do evento"><span>Confirmações <b>{{ summary.confirmations }}</b></span><span>Acompanhantes <b>{{ summary.companions }}</b></span><span>Total de pessoas <b>{{ summary.total_people }}</b></span></div>
           <p v-if="applied.search || applied.companions" class="text-xs text-gray-500">Filtro aplicado: {{ applied.search || 'Todos os nomes' }} · {{ applied.companions === 'with' ? 'Com acompanhante' : applied.companions === 'without' ? 'Sem acompanhante' : 'Com ou sem acompanhante' }}. Totais acima consideram o evento inteiro.</p>
         </div>
       </template>
@@ -21,16 +20,16 @@
     <ListDetailDialog :open="detailOpen" title="Confirmação de presença" @close="detailOpen=false">
       <dl v-if="selected" class="confirmation-detail"><dt>Participante</dt><dd>{{ selected.participant_name }}</dd><dt>Acompanhante{{ selected.companion_names.length > 1 ? 's' : '' }}</dt><dd><ul v-if="selected.companion_names.length"><li v-for="(name,index) in selected.companion_names" :key="index">{{ name }}</li></ul><span v-else>Sem acompanhante</span></dd><dt>Total de pessoas</dt><dd>{{ selected.total_people }}</dd><dt>Confirmado em</dt><dd>{{ dateTime(selected.created_at) }}</dd></dl>
     </ListDetailDialog>
-  </PageShell>
 </template>
 <script setup lang="ts">
 import {computed,onBeforeUnmount,onMounted,reactive,ref} from 'vue'
-import PageShell from '@/components/PageShell.vue'
 import DataList from '@/components/DataList.vue'
 import ListDetailDialog from '@/components/ListDetailDialog.vue'
 import api from '@/plugins/axios'
 import {notify} from '@/composables/useNotifications'
 import {apiCooldownRemaining} from '@/utils/apiCooldown'
+
+const props = defineProps<{ eventSlug: string }>()
 
 type Confirmation={id:number;participant_name:string;companion_names:string[];companion_count:number;total_people:number;created_at:string}
 type EventInfo={name:string;event_date:string;event_time:string;location_name:string;address:string;confirmation_path:string}
@@ -62,7 +61,7 @@ async function load(){
     while(queued && !disposed){
       queued=false;const version=requestVersion;controller=new AbortController()
       try{
-        const {data}=await api.get('/events/realmed-2026/confirmations',{params:{...applied.value,page:page.value,pageSize:pageSize.value},signal:controller.signal})
+        const {data}=await api.get(`/events/${encodeURIComponent(props.eventSlug)}/confirmations`,{params:{...applied.value,page:page.value,pageSize:pageSize.value},signal:controller.signal})
         if(disposed || version!==requestVersion)continue
         items.value=data.items;event.value=data.event;summary.value=data.summary;total.value=data.pagination.total;page.value=data.pagination.page;failed.value=false
         if(selected.value){selected.value=items.value.find(item=>item.id===selected.value?.id)||null;if(!selected.value)detailOpen.value=false}

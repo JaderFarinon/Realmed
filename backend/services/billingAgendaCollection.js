@@ -66,6 +66,7 @@ function normalizeDay(branchId, date, snapshots, now = new Date()) {
         insurance_name: row.insurance_name || null,
         start_at: row.startDate,
         status: row.status,
+        is_fit_in: Boolean(row.is_fit_in),
         is_evaluation: isEvaluation,
         is_physiotherapy: Boolean(row.is_physiotherapy),
         schedule_memberships: JSON.stringify([
@@ -81,6 +82,12 @@ function normalizeDay(branchId, date, snapshots, now = new Date()) {
             e.type === "session" &&
             String(e.code || "").replace(/\D/g, "") !== "50000144",
         ),
+        bundle_current: Number.isSafeInteger(Number(row.bundle?.current)) && Number(row.bundle.current) > 0
+          ? Number(row.bundle.current)
+          : null,
+        bundle_total: Number.isSafeInteger(Number(row.bundle?.total)) && Number(row.bundle.total) > 0
+          ? Number(row.bundle.total)
+          : null,
         expenses: JSON.stringify(row.expenses || []),
         collected_at: now,
       };
@@ -95,6 +102,9 @@ function normalizeDay(branchId, date, snapshots, now = new Date()) {
         previous.is_evaluation ||= value.is_evaluation;
         previous.is_session ||= value.is_session;
         previous.is_physiotherapy ||= value.is_physiotherapy;
+        previous.is_fit_in ||= value.is_fit_in;
+        if (value.bundle_current != null) previous.bundle_current = value.bundle_current;
+        if (value.bundle_total != null) previous.bundle_total = value.bundle_total;
         if (value.patient_demographics) previous.patient_demographics = JSON.stringify({...JSON.parse(value.patient_demographics),...JSON.parse(previous.patient_demographics || '{}')});
         previous.schedule_memberships = JSON.stringify(
           [
@@ -118,6 +128,16 @@ function normalizeDay(branchId, date, snapshots, now = new Date()) {
     }
   }
   return [...found.values()];
+}
+function normalizeCapacityDay(branchId, date, snapshots, now = new Date()) {
+  return snapshots.map(({ schedule, data }) => ({
+    branch_id: branchId,
+    service_date: date,
+    schedule_id: String(schedule.id),
+    schedule_name: String(schedule.name || 'Agenda').slice(0, 180),
+    slots: JSON.stringify([...new Set((data.slots || []).filter(value => typeof value === 'string'))].sort()),
+    collected_at: now,
+  }));
 }
 async function enqueueRange(
   db,
@@ -211,7 +231,9 @@ async function collectDay({
       );
     }
     // readBatch returns only AFTER confirmed remote logout. A failed agenda never replaces a day.
-    const records = normalizeDay(branchId, date, snapshots, now());
+    const collectedAt = now();
+    const records = normalizeDay(branchId, date, snapshots, collectedAt);
+    const capacity = normalizeCapacityDay(branchId, date, snapshots, collectedAt);
     await db.transaction(async (trx) => {
       await trx("billing_stenci_schedules")
         .insert(
@@ -227,10 +249,16 @@ async function collectDay({
         .onConflict(["branch_id", "external_id"])
         .merge();
       await trx("billing_stenci_appointments").where(scope).delete();
+      await trx("billing_stenci_schedule_capacity").where(scope).delete();
       for (let i = 0; i < records.length; i += 100)
         await trx("billing_stenci_appointments")
           .insert(records.slice(i, i + 100))
           .onConflict(["branch_id", "external_id"])
+          .merge();
+      for (let i = 0; i < capacity.length; i += 100)
+        await trx("billing_stenci_schedule_capacity")
+          .insert(capacity.slice(i, i + 100))
+          .onConflict(["branch_id", "service_date", "schedule_id"])
           .merge();
       await trx("billing_collection_days").where(scope).update({
         status: "COMPLETE",
@@ -372,6 +400,7 @@ module.exports = {
   localToday,
   daysBetween,
   normalizeDay,
+  normalizeCapacityDay,
   enqueueRange,
   collectDay,
   agendaSummary,

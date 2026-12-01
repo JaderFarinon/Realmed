@@ -25,10 +25,11 @@ function generateText(input,{date,progress}){
  if(progress?.final){lines.push('','REAVALIAÇÃO AO FINAL DAS SESSÕES PREVISTAS');for(const key of ['comparison','goals','limitations','outcome'])lines.push(`${fields[key]}: ${a[key]}`);}
  return lines.join('\n');
 }
-function signedText(text,professional,date){
+function signedText(text,professional,date,bodyPointLabel){
  if(typeof text!=='string'||!text.trim()||text.length>26000)fail('Revise o texto da evolução (até 26000 caracteres).');
  if(!professional?.professional_name||!professional?.council_number||!professional?.state)fail('Complete o nome, CREFITO e UF do fisioterapeuta no cadastro.');
- return text.trim()+`\n\nFisioterapeuta responsável: ${professional.professional_name}\nCREFITO: ${professional.council_number} — ${professional.state}\nRegistro realizado pelo acesso individual no Realmed em ${date.split('-').reverse().join('/')}.`;
+ const focus=bodyPointLabel?`\n\nPonto do mapa corporal: ${bodyPointLabel}`:'';
+ return text.trim()+focus+`\n\nFisioterapeuta responsável: ${professional.professional_name}\nCREFITO: ${professional.council_number} — ${professional.state}\nRegistro realizado pelo acesso individual no Realmed em ${date.split('-').reverse().join('/')}.`;
 }
 const escape=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const toHtml=text=>text.split('\n').map(line=>`<p>${escape(line)||'<br>'}</p>`).join('');

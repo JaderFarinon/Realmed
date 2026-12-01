@@ -12,6 +12,7 @@ const knex = knexFactory(
   knexConfig[process.env.NODE_ENV || "development"] || knexConfig.development,
 );
 const faceRecognition = require('../services/physiotherapistFaceRecognition');
+const apiEndpoints = require('../services/apiEndpointCatalog');
 const router = express.Router();
 const ROLES = ["admin", "user"];
 const STATUSES = ["active", "inactive", "blocked"];
@@ -34,6 +35,9 @@ const mapUser = (row) => ({
   status: row.status,
   stenciLinked: Boolean(row.stenci_user_id),
   authProvider: row.auth_provider || "STENCI",
+  accountType: row.account_type || "STAFF",
+  supplierId: row.supplier_id || null,
+  supplierName: row.supplier_name || null,
   lastLogin: row.last_login,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -51,6 +55,8 @@ const userQuery = () =>
       "u.status",
       "u.stenci_user_id",
       "u.auth_provider",
+      "u.account_type",
+      "u.supplier_id",
       "u.last_login",
       "u.person_id as personId",
       "u.created_at",
@@ -60,6 +66,8 @@ const userQuery = () =>
       "p.phone",
       "p.cpf",
     )
+    .leftJoin('inventory_suppliers as supplier', 'supplier.id', 'u.supplier_id')
+    .select('supplier.name as supplier_name')
     .leftJoin('physiotherapist_user_links as pul', 'pul.user_id', 'u.id')
     .leftJoin('professionals as pr', 'pr.id', 'pul.professional_id')
     .leftJoin('physiotherapist_face_biometrics as fb', 'fb.user_id', 'u.id')
@@ -97,6 +105,56 @@ router.get('/physiotherapist-options', async (_req, res) => {
     handle(error, res, 'listar fisioterapeutas')
   }
 })
+router.get('/supplier-options', async (_req, res) => {
+  try {
+    res.json(await knex('inventory_suppliers').where({ active: 1 }).orderBy('name').select('id', 'name', 'cnpj'))
+  } catch (error) {
+    handle(error, res, 'listar fornecedores')
+  }
+})
+router.get('/api-endpoints', (_req, res) => res.json({ items: apiEndpoints.catalog }))
+router.get('/:id/api-permissions', async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  try {
+    const id = positiveId(req.params.id)
+    const result = await knex.transaction(async trx => {
+      const { target } = await lockedUsers(trx, req.user.id, id)
+      if (target.account_type !== 'API') throw new HttpError(422, 'Selecione um usuário do tipo API.')
+      const state = await trx('api_user_access').where({ user_id: id }).first()
+      const grants = await trx('api_user_endpoint_permissions').where({ user_id: id }).orderBy('endpoint_key')
+      return { userId: id, revision: state?.revision || 0, endpoints: grants.map(x => x.endpoint_key), catalog: apiEndpoints.catalog }
+    })
+    res.json(result)
+  } catch (error) { handle(error, res, 'consultar permissões API') }
+})
+router.put('/:id/api-permissions', async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  try {
+    const id = positiveId(req.params.id), endpoints = apiEndpoints.normalizeEndpoints(req.body?.endpoints)
+    const revision = req.body?.revision
+    if (!Number.isSafeInteger(revision) || revision < 0) throw new HttpError(422, 'Recarregue as permissões antes de salvar.')
+    const result = await knex.transaction(async trx => {
+      const { actor, target } = await lockedUsers(trx, req.user.id, id)
+      if (target.account_type !== 'API') throw new HttpError(422, 'Selecione um usuário do tipo API.')
+      const state = await trx('api_user_access').where({ user_id: id }).forUpdate().first()
+      if ((state?.revision || 0) !== revision) throw new HttpError(409, 'As permissões foram alteradas em outra janela. Recarregue antes de salvar.')
+      const previous = await trx('api_user_endpoint_permissions').where({ user_id: id }).orderBy('endpoint_key')
+      await trx('api_user_endpoint_permissions').where({ user_id: id }).delete()
+      if (endpoints.length) await trx('api_user_endpoint_permissions').insert(endpoints.map(endpoint_key => ({ user_id: id, endpoint_key })))
+      if (state) await trx('api_user_access').where({ user_id: id }).update({ revision: revision + 1, updated_at: trx.fn.now() })
+      else await trx('api_user_access').insert({ user_id: id, revision: revision + 1 })
+      await audit(trx, id, actor.id, 'API_ENDPOINT_PERMISSIONS_UPDATED', previous.map(x => x.endpoint_key), endpoints)
+      return { userId: id, revision: revision + 1, endpoints }
+    })
+    res.json(result)
+  } catch (error) { handle(error, res, 'salvar permissões API') }
+})
+async function ensureSupplier(trx, data) {
+  if (data.accountType !== 'SUPPLIER') return null
+  const supplier = await trx('inventory_suppliers').where({ id: data.supplierId, active: 1 }).first('id')
+  if (!supplier) throw new HttpError(422, 'Selecione um fornecedor ativo para esta conta.')
+  return supplier.id
+}
 async function lockedUsers(trx, actorId, targetId) {
   const rows = await trx("users")
     .whereIn("id", [actorId, ...(targetId ? [targetId] : [])])
@@ -135,6 +193,7 @@ router.post("/", async (req, res) => {
     const id = await knex.transaction(async (trx) => {
       const { actor } = await lockedUsers(trx, req.user.id);
       ensureRole(actor.role, data.role);
+      await ensureSupplier(trx, data);
       await ensureUnique(trx, data);
       const [personId] = await trx("people").insert({
         cpf: data.documento,
@@ -147,14 +206,23 @@ router.post("/", async (req, res) => {
         password: null,
         password_hash: passwordHash,
         auth_provider: data.authProvider,
+        account_type: data.accountType,
+        supplier_id: data.supplierId,
         person_id: personId,
         role: data.role,
         status: data.status,
       });
+      if (data.accountType === 'API') {
+        await trx('api_user_access').insert({ user_id: id, revision: 1 })
+        if (data.apiEndpoints.length) await trx('api_user_endpoint_permissions').insert(data.apiEndpoints.map(endpoint_key => ({ user_id: id, endpoint_key })))
+        await audit(trx, id, actor.id, 'API_ENDPOINT_PERMISSIONS_CREATED', [], data.apiEndpoints)
+      }
       await audit(trx, id, actor.id, "USER_REGISTERED", null, {
         role: data.role,
         status: data.status,
         authentication: data.authProvider,
+        accountType: data.accountType,
+        supplierId: data.supplierId,
       });
       return id;
     });
@@ -170,6 +238,7 @@ router.put('/:id/physiotherapist', async (req, res) => {
     await knex.transaction(async (trx) => {
       const { actor, target } = await lockedUsers(trx, req.user.id, id)
       if (target.role !== 'user') throw new HttpError(422, 'O modo fisioterapeuta aceita usuários com perfil User.')
+      if (['SUPPLIER', 'API'].includes(target.account_type)) throw new HttpError(422, 'Contas de fornecedor e API não podem receber vínculo de fisioterapeuta.')
       if (professionalId) {
         if (target.status !== 'active') throw new HttpError(422, 'Ative o usuário antes de associar o fisioterapeuta.')
         const professional = await trx('professionals').where({ id: professionalId, active: 1, type: 'PHYSIOTHERAPIST' }).whereRaw('UPPER(council) = ?', ['CREFITO']).first()
@@ -249,6 +318,9 @@ router.put("/:id", async (req, res) => {
       ensureRole(actor.role, data.role);
       if (data.authProvider !== (target.auth_provider || "STENCI"))
         throw new HttpError(422, "O tipo de autenticação da conta não pode ser alterado depois do cadastro.");
+      if (data.accountType !== (target.account_type || 'STAFF'))
+        throw new HttpError(422, 'O tipo de usuário não pode ser alterado depois do cadastro.');
+      await ensureSupplier(trx, data);
       if (
         id === actor.id &&
         (data.role !== target.role || data.status !== "active")
@@ -282,6 +354,7 @@ router.put("/:id", async (req, res) => {
         username: data.login,
         role: data.role,
         status: data.status,
+        supplier_id: data.supplierId,
         ...(passwordHash ? { password_hash: passwordHash } : {}),
         updated_at: trx.fn.now(),
       });
@@ -291,8 +364,8 @@ router.put("/:id", async (req, res) => {
         id,
         actor.id,
         "USER_UPDATED",
-        { role: target.role, status: target.status },
-        { role: data.role, status: data.status },
+        { role: target.role, status: target.status, supplierId: target.supplier_id || null },
+        { role: data.role, status: data.status, supplierId: data.supplierId },
       );
     });
     res.json(mapUser(await userQuery().where("u.id", id).first()));
@@ -339,6 +412,11 @@ function validate(body, creating = false) {
   const authProvider = clean(body.authProvider || "STENCI").toUpperCase();
   if (!["STENCI", "LOCAL"].includes(authProvider))
     throw new HttpError(400, "Tipo de autenticação inválido.");
+  const accountType = clean(body.accountType || 'STAFF').toUpperCase()
+  if (!['STAFF', 'SUPPLIER', 'API'].includes(accountType)) throw new HttpError(400, 'Tipo de usuário inválido.')
+  if (['SUPPLIER', 'API'].includes(accountType) && authProvider !== 'LOCAL')
+    throw new HttpError(400, 'Usuários fornecedores e API precisam usar uma conta local do Realmed.')
+  const supplierId = accountType === 'SUPPLIER' ? positiveId(body.supplierId) : null
   const senha = typeof body.senha === "string" ? body.senha : "";
   const confirmarSenha = typeof body.confirmarSenha === "string" ? body.confirmarSenha : "";
   if (authProvider === "STENCI" && (senha || confirmarSenha))
@@ -366,8 +444,11 @@ function validate(body, creating = false) {
     documento,
     login,
     authProvider,
+    accountType,
+    supplierId,
     senha,
-    role: normalizeRoleValue(body.role) || "user",
+    role: accountType !== 'STAFF' ? 'user' : normalizeRoleValue(body.role) || "user",
+    apiEndpoints: accountType === 'API' && creating ? apiEndpoints.normalizeEndpoints(body.apiEndpoints || []) : [],
     status: clean(body.status) || "active",
   };
   if (!data.nome || !data.login)
@@ -408,7 +489,7 @@ async function ensureUnique(trx, data, userId, personId) {
   }
 }
 function handle(e, res, action) {
-  if (e instanceof HttpError)
+  if (e instanceof HttpError || e.status === 422)
     return res.status(e.status).json({ error: e.message });
   if (e.code === "ER_DUP_ENTRY")
     return res

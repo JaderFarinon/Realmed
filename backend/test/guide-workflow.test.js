@@ -52,13 +52,16 @@ test('all three guides are required; unrelated optional files never block', () =
 });
 
 
-test('all cycles including continuations require their own three usable guides',()=>{
+test('continuations waive consultation even when the insurer requires it',()=>{
   const {requiredForProcess}=require('../services/guideWorkflow');
-  const requirements=requiredForProcess({continuation_of_id:1});
-  assert.deepEqual(requirements,['CONSULTATION_GUIDE','PHYSIOTHERAPY_GUIDE','ELECTROSTIMULATION']);
+  const policy={require_consultation_guide:true,require_physiotherapy_guide:true,require_electrostimulation_guide:true};
+  const requirements=requiredForProcess(policy, {continuation_of_id:1});
+  assert.deepEqual(requirements,['PHYSIOTHERAPY_GUIDE','ELECTROSTIMULATION']);
+  assert.deepEqual(requiredForProcess(policy, {legacy_continuation:1}),requirements);
+  assert.deepEqual(requiredForProcess({...policy,require_electrostimulation_guide:false}, {legacy_continuation:1}),['PHYSIOTHERAPY_GUIDE']);
   assert.equal(isDocumentComplete([],requirements),false);
   assert.equal(isDocumentComplete([{document_type:'PHYSIOTHERAPY_GUIDE',document_role:'RECEIVED',is_usable:true}],requirements),false);
   assert.equal(isDocumentComplete(requirements.map(document_type=>({document_type,document_role:'GENERATED'})),requirements),true);
   assert.deepEqual(documentTransition(false,'READY',true),{document_status:'INCOMPLETE',authorization_status:'READY'});
-  assert.deepEqual(requiredForProcess({}),requirements);
+  assert.deepEqual(requiredForProcess(policy, {legacy_continuation:0}),['CONSULTATION_GUIDE', ...requirements]);
 });

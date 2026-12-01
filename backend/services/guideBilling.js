@@ -1,8 +1,9 @@
-const { billAllowedSQL } = require("./guideAuthorizationSql");
+const { applicableSQL, billAllowedSQL } = require("./guideAuthorizationSql");
+const { consultationWaived } = require('./guideContinuity');
 const { prerequisitesSQL } = require('./treatmentStageSql');
 const stages = require('./treatmentStages');
 const workflow = require('./guideWorkflow');
-const requiredDocumentsSQL = `((SELECT COUNT(DISTINCT rd.document_type) FROM guide_process_documents rd WHERE rd.guide_process_id=gp.id AND rd.document_type IN ('CONSULTATION_GUIDE','PHYSIOTHERAPY_GUIDE','ELECTROSTIMULATION') AND rd.deleted_at IS NULL AND (rd.document_role='GENERATED' OR rd.is_usable=1))=3 AND ${require('./centralRequirements').proceduresSQL})`;
+const requiredDocumentsSQL = `(${workflow.documentsCompleteSQL} AND ${require('./centralRequirements').proceduresSQL})`;
 const billingWorkflowReadySQL = `(${prerequisitesSQL('billing')} AND ${requiredDocumentsSQL})`;
 const types = [
   "CONSULTATION_GUIDE",
@@ -19,8 +20,7 @@ const therapyCompleteSQL = `(gp.treatment_status='COMPLETED' OR (gp.authorizatio
 const electroSQL = `(EXISTS(SELECT 1 FROM guide_authorization_items ai WHERE ai.guide_process_id=gp.id AND ai.document_type='ELECTROSTIMULATION' AND ai.applicable=1) OR EXISTS(SELECT 1 FROM guide_process_documents bd WHERE bd.guide_process_id=gp.id AND bd.document_type='ELECTROSTIMULATION' AND bd.deleted_at IS NULL) OR EXISTS(SELECT 1 FROM guide_process_procedures bp JOIN procedures pr ON pr.id=bp.procedure_id WHERE bp.guide_process_id=gp.id AND pr.type='ELECTROSTIMULATION'))`;
 const statusSQL = (t) =>
   `COALESCE((SELECT bi.status FROM guide_billing_items bi WHERE bi.guide_process_id=gp.id AND bi.document_type='${t}'), CASE WHEN gp.billing_status IN ('BILLED','DELIVERED') THEN gp.billing_status ELSE 'PENDING' END)`;
-const applicableSQL = () => '1=1';
-const billingDueSQL = `(${billingWorkflowReadySQL} AND (${types.map((t) => `((${applicableSQL(t)}) AND ${billAllowedSQL(t)} AND ${statusSQL(t)} NOT IN ('BILLED','DELIVERED') AND ${t === "CONSULTATION_GUIDE" ? "(gp.continuation_of_id IS NOT NULL OR COALESCE(ev.status,'')='COMPLETED')" : therapyCompleteSQL})`).join(" OR ")}))`;
+const billingDueSQL = `(${billingWorkflowReadySQL} AND (${types.map((t) => `((${applicableSQL(t)}) AND ${billAllowedSQL(t)} AND ${statusSQL(t)} NOT IN ('BILLED','DELIVERED') AND ${t === "CONSULTATION_GUIDE" ? "(COALESCE(ev.status,'')='COMPLETED')" : therapyCompleteSQL})`).join(" OR ")}))`;
 const billingSummarySQL = `CASE WHEN ${billingDueSQL} THEN 'READY' WHEN gp.billing_status='DELIVERED' THEN 'DELIVERED' WHEN ${types.map((t) => `(NOT (${applicableSQL(t)}) OR ${statusSQL(t)} IN ('BILLED','DELIVERED'))`).join(" AND ")} THEN 'BILLED' ELSE 'NOT_READY' END`;
 function therapyComplete(p) {
   return (
@@ -34,7 +34,7 @@ function therapyComplete(p) {
 }
 async function single(db, p) {
   const authItems = await require("./guideAuthorization").list(db, p);
-  const [stored, evaluation, docs, procedures] = await Promise.all([
+  const [stored, evaluation, docs, procedures, required] = await Promise.all([
     db("guide_billing_items").where({ guide_process_id: p.id }),
     db("physiotherapy_evaluations").where({ guide_process_id: p.id }).first(),
     db("guide_process_documents")
@@ -44,11 +44,12 @@ async function single(db, p) {
       .join("procedures as pr", "pr.id", "bp.procedure_id")
       .where("bp.guide_process_id", p.id)
       .select("pr.type", "bp.requested_quantity"),
+    workflow.requiredForTreatment(db, p.id),
   ]);
   let blockingReason = '';
   try { stages.assertActive(p); stages.assertStagePrerequisites(p,'billing',evaluation?.status); }
   catch (e) { if (!e.code) throw e; blockingReason = e.message; }
-  if (!blockingReason) { const pending = require('./centralRequirements').missing(procedures,docs); if (pending.length) blockingReason = 'Complete a Central de Guias. Falta: '+pending.join('; ')+'.'; }
+  if (!blockingReason) { const pending = require('./centralRequirements').missing(procedures,docs,required,p); if (pending.length) blockingReason = 'Complete a Central de Guias. Falta: '+pending.join('; ')+'.'; }
   return types.map((type) => {
     const item = stored.find((i) => i.document_type === type),
       status =
@@ -56,7 +57,8 @@ async function single(db, p) {
         (doneStatuses.includes(p.billing_status)
           ? p.billing_status
           : "PENDING");
-    const applicable = true;
+    const waived = consultationWaived(p, type);
+    const applicable = !waived || doneStatuses.includes(item?.status);
     const authorization = authItems.find((a) => a.document_type === type);
     const authAllowed = !authorization?.is_individual
       ? !["DENIED", "IN_APPEAL"].includes(authorization?.status)
@@ -68,9 +70,9 @@ async function single(db, p) {
             ));
     const eligible =
       !blockingReason && authAllowed &&
-      applicable &&
+      !waived &&
       (type === "CONSULTATION_GUIDE"
-        ? (Boolean(p.continuation_of_id) || evaluation?.status === "COMPLETED")
+        ? evaluation?.status === "COMPLETED"
         : therapyComplete(p));
     return {
       key: p.id + ":" + type,
@@ -80,11 +82,12 @@ async function single(db, p) {
       document_type: type,
       label: labels[type],
       applicable,
+      ...(waived ? { read_only: true } : {}),
       eligible,
       completion_ready:
-        !blockingReason && authAllowed &&
+        !waived && !blockingReason && authAllowed &&
         (type === "CONSULTATION_GUIDE"
-          ? (Boolean(p.continuation_of_id) || evaluation?.status === "COMPLETED")
+          ? evaluation?.status === "COMPLETED"
           : therapyComplete(p)),
       status,
       revision: Number(item?.revision || 0),
@@ -162,6 +165,8 @@ async function change(db, id, type, actor, input) {
         status: 404,
       });
     await require("./treatmentStages").assertStageUnlocked(trx, p, "billing");
+    if (consultationWaived(p, type))
+      throw Object.assign(new Error('A guia de consulta é dispensada nesta continuação.'), { status: 422 });
     for (const t of types)
       if (
         !(await trx("guide_billing_items")
@@ -171,7 +176,7 @@ async function change(db, id, type, actor, input) {
         await trx("guide_billing_items").insert({
           guide_process_id: id,
           document_type: t,
-          status: doneStatuses.includes(p.billing_status)
+            status: !consultationWaived(p, t) && doneStatuses.includes(p.billing_status)
             ? p.billing_status
             : "PENDING",
         });

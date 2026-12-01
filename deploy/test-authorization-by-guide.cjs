@@ -24,6 +24,7 @@ async function main() {
     admin = await mysql.createConnection(connection),
     temp = fs.mkdtempSync(path.join(os.tmpdir(), "realmed-evaluation-"));
   let db, server, pool, guideDb;
+  const uploadedGuidePaths = [];
   try {
     await admin.query(
       "CREATE DATABASE ?? CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
@@ -63,6 +64,9 @@ async function main() {
       "20261019000003_expand_digital_evaluation.js",
       "20261014000001_create_inventory.js",
       "20261019000002_legacy_inventory_import.js",
+      "20261019000005_consumption_and_purchase_orders.js",
+      "20261106000001_add_local_authentication.js",
+      "20261123000006_supplier_purchase_portal.js",
       "20261027000010_treatment_stage_completion.js",
       "20261104000001_soft_delete_guide_processes.js",
       "20261027000012_authorization_appeal.js",
@@ -71,6 +75,8 @@ async function main() {
       "20261028000001_physiotherapy_rotation.js",
       "20261028000002_guide_billing.js",
       "20261028000003_authorization_by_guide.js",
+      "20261127000004_treatment_settings.js",
+      "20261127000005_insurer_guide_requirements.js",
     ])
       await require(path.join(root, "backend/migrations", file)).up(db);
     const [person] = await db("people").insert({
@@ -134,10 +140,61 @@ async function main() {
     await db('guide_processes').where({id:processId}).update({patient_insurance_id:insurance,physiotherapist_id:physio,requesting_doctor_id:doctor,requested_sessions:10,document_status:'COMPLETE',authorization_status:'READY'});
     await db('physiotherapy_evaluations').insert({guide_process_id:processId,status:'COMPLETED',created_by:actorId,updated_by:actorId});
     const types=['CONSULTATION_GUIDE','PHYSIOTHERAPY_GUIDE','ELECTROSTIMULATION'];
-    for(const type of types)await db('guide_process_documents').insert({guide_process_id:processId,document_type:type,file_path:'synthetic.pdf',original_name:type+'.pdf',mime_type:'application/pdf',file_size:5,source:'UPLOADED',document_role:'RECEIVED',is_usable:true,uploaded_by:actorId});
+    for(const type of types.slice(0,2))await db('guide_process_documents').insert({guide_process_id:processId,document_type:type,file_path:'synthetic.pdf',original_name:type+'.pdf',mime_type:'application/pdf',file_size:5,source:'UPLOADED',document_role:'RECEIVED',is_usable:true,uploaded_by:actorId});
+    for(const type of ['CONSULTATION','PHYSIOTHERAPY','ELECTROSTIMULATION']) {
+      const [procedureId]=await db('procedures').insert({code:'test-'+type,description:'Teste '+type,type});
+      await db('guide_process_procedures').insert({guide_process_id:processId,procedure_id:procedureId,requested_quantity:10});
+    }
+    await db('guide_processes').where({id:processId}).update({
+      workflow_stages: JSON.stringify({reception:{completed_at:'2026-11-06'}}),
+      document_status: 'INCOMPLETE',
+      authorization_status: 'NOT_READY',
+    });
+    const consultationDocument = db('guide_process_documents').where({guide_process_id:processId,document_type:types[0]}).whereNull('deleted_at');
+    await consultationDocument.clone().update({is_usable:null});
+    const [rejectedId] = await db('guide_process_documents').insert({
+      guide_process_id:processId,document_type:types[2],file_path:'rejected.pdf',original_name:'rejected.pdf',
+      mime_type:'application/pdf',file_size:5,source:'UPLOADED',document_role:'RECEIVED',is_usable:false,uploaded_by:actorId,
+    });
+    const sendGuide = async body => {
+      const response = await fetch(base+url+'/documents?documentType='+types[1], {
+        method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/pdf','X-File-Name':'fisioterapia.pdf'},body,
+      });
+      return response.status;
+    };
+    assert.equal(await sendGuide(Buffer.from('invalid')),400);
+    const pdf=await require(path.join(root,'backend/node_modules/pdf-lib')).PDFDocument.create();
+    pdf.addPage();
+    assert.equal(await sendGuide(await pdf.save()),201);
+    const attached = await db('guide_process_documents').where({guide_process_id:processId,document_type:types[1]}).whereNull('deleted_at').first();
+    uploadedGuidePaths.push(attached.file_path);
+    assert.equal(Number(attached.is_usable),1);
+    const updateElectro = value => call('PUT','/insurance-providers/'+provider,{require_electrostimulation_guide:value});
+    assert.equal((await updateElectro(false)).status,200);
+    assert.equal((await call('GET',url)).data.document_status,'INCOMPLETE');
+    await require(path.join(root,'backend/migrations/20261127000007_accept_attached_guides')).up(db);
+    assert.equal(Number((await consultationDocument.clone().first()).is_usable),1);
+    assert.equal(Number((await db('guide_process_documents').where({id:rejectedId}).first()).is_usable),0);
+    const afterAttachment = (await call('GET',url)).data;
+    assert.equal(afterAttachment.document_status,'COMPLETE');
+    assert.equal(afterAttachment.authorization_status,'READY');
+    assert.equal((await updateElectro(true)).status,200);
     const state=async()=>(await call('GET',url+'/authorization-guides')).data;
     const change=async(type,status,extra={})=>{const item=(await state()).items.find(i=>i.document_type===type);return call('POST',url+'/authorization/status',{document_type:type,status,expected_status:item.status,revision:item.revision,notes:['DENIED','IN_APPEAL','READY','PENDING'].includes(status)?'Motivo de teste':null,...extra});};
     await db('guide_processes').where({id:processId}).update({workflow_stages:JSON.stringify({reception:{completed_at:'2026-11-06'},documents:{completed_at:'2026-11-06'}})});
+    const providerUrl='/insurance-providers/'+provider;
+    const setElectroRequired=value=>call('PUT',providerUrl,{require_electrostimulation_guide:value});
+    assert.deepEqual((await call('GET',url)).data.required_guide_documents,types);
+    assert.equal((await change(types[0],'IN_PROGRESS')).status,422);
+    assert.equal((await setElectroRequired('false')).status,422);
+    assert.equal((await setElectroRequired(false)).status,200);
+    const configured=(await call('GET',url)).data;
+    assert.deepEqual(configured.required_guide_documents,types.slice(0,2));
+    assert.equal(configured.document_status,'COMPLETE');
+    assert.equal((await state()).items[2].document_required,false);
+    assert.equal((await state()).items[2].status,'READY');
+    const options=(await call('GET',url+'/preparation-options')).data.insurances;
+    assert.deepEqual(options.find(row=>row.id===insurance).required_guide_documents,types.slice(0,2));
     const pendingBatch={status:'IN_PROGRESS',items:(await state()).items.map(i=>({document_type:i.document_type,expected_status:i.status,revision:i.revision}))};
     assert.equal((await call('POST',url+'/authorization/status-together',{...pendingBatch,status:'AUTHORIZED'})).status,409,'Cannot skip sending step');
     assert.equal((await call('POST',url+'/authorization/status-together',{...pendingBatch,items:pendingBatch.items.map((i,n)=>n===1?{...i,revision:999}:i)})).status,409,'All guides roll back after stale second revision');
@@ -154,6 +211,8 @@ async function main() {
     await db('users').where({id:actorId}).update({role:'user'});
     assert.equal((await call('POST',url+'/authorization/release-together',batch)).status,403);
     assert.equal((await call('POST',url+'/authorization/status-together',{...batch,status:'AUTHORIZED'})).status,403);
+    assert.equal((await call('GET','/treatment-settings')).status,403);
+    assert.equal((await call('PUT','/treatment-settings',{validate_authorization_date_order:false,revision:0})).status,403);
     await db('users').where({id:actorId}).update({role:'admin'});
     const beforeHistory=await db('guide_process_history').where({guide_process_id:processId});
     assert.equal((await call('POST',url+'/authorization/release-together',{...batch,items:[batchItems[0],{...batchItems[1],revision:999}]})).status,409);
@@ -163,11 +222,20 @@ async function main() {
     assert.equal((await call('POST',url+'/authorization/release-together',{...batch,items:[batchItems[0],batchItems[0]]})).status,422);
     assert.equal((await call('POST',url+'/authorization/release-together',{...batch,items:[batchItems[0],{...batchItems[1],authorized_sessions:0}]})).status,422);
     assert.equal((await state()).items[0].status,'IN_PROGRESS');
-    assert.equal((await call('POST',url+'/authorization/release-together',batch)).status,200);
+    const retroactive={...batch,authorization_date:'2026-01-01'};
+    assert.equal((await state()).validate_authorization_date_order,true);
+    assert.equal((await call('POST',url+'/authorization/release-together',retroactive)).status,422);
+    assert.equal((await call('PUT','/treatment-settings',{validate_authorization_date_order:false,revision:0})).status,200);
+    assert.equal((await state()).validate_authorization_date_order,false);
+    assert.equal((await call('POST',url+'/authorization/release-together',{...retroactive,expiration_date:'2025-12-31'})).status,422);
+    assert.equal((await call('POST',url+'/authorization/release-together',retroactive)).status,200);
     const shared=(await state()).items;assert.equal(shared[0].authorization_number,'000123');assert.equal(shared[1].authorization_number,'000123');assert.equal(shared[0].authorized_sessions,1);assert.equal(shared[1].authorized_sessions,10);assert.equal(shared[2].status,'IN_PROGRESS');
     assert.equal((await call('POST',url+'/authorization/release-together',batch)).status,409);
     let p=await db('guide_processes').where({id:processId}).first();
-    assert.equal((await change(types[2],'DENIED')).status,200);
+    assert.equal((await change(types[2],'DENIED',{authorization_date:'2026-01-02'})).status,200);
+    assert.equal((await state()).items[2].authorization_date,'2026-01-02');
+    assert.equal((await call('PUT','/treatment-settings',{validate_authorization_date_order:true,revision:1})).status,200);
+    assert.equal((await change(types[2],'DENIED',{authorization_date:'2026-01-03'})).status,422);
     const result=await state();assert.equal(result.partial,true);assert.equal(result.items[0].status,'AUTHORIZED');assert.equal(result.items[1].status,'AUTHORIZED');assert.equal(result.items[2].status,'DENIED');p=await db('guide_processes').where({id:processId}).first();assert.equal(p.authorization_status,'AUTHORIZED');assert.equal(p.authorized_sessions,10);
     const detail=(await call('GET',url)).data;assert.equal(Number(detail.partial_authorization),1);
     const dashboard=(await call('GET','/dashboard')).data;assert.equal(dashboard.partial,1);assert.equal(dashboard.total,1);
@@ -188,11 +256,24 @@ async function main() {
     assert.equal((await call('POST',url+'/stages/authorization/reopen',{})).status,200);
     assert.equal((await change(types[2],'IN_APPEAL')).status,200);
     assert.equal((await change(types[2],'AUTHORIZED',{authorized_sessions:10,authorization_number:'003'})).status,200);
-    p=await db('guide_processes').where({id:processId}).first();assert.equal(p.authorized_sessions,10);assert.equal((await state()).partial,false);assert.equal((await call('GET','/guide-processes?process_stage=billing')).data.pagination.total,1);
+    p=await db('guide_processes').where({id:processId}).first();assert.equal(p.authorized_sessions,10);assert.equal((await state()).partial,false);
+    assert.equal((await call('GET','/guide-processes?process_stage=billing')).data.pagination.total,0);
+    assert.equal((await call('POST',url+'/stages/authorization/complete',{})).status,200);
+    assert.equal((await call('GET','/guide-processes?process_stage=billing')).data.pagination.total,1);
+    assert.equal((await setElectroRequired(true)).status,200);
+    assert.equal((await call('GET','/guide-processes?process_stage=billing')).data.pagination.total,0);
+    assert.equal((await db('guide_processes').where({id:processId}).first()).authorization_status,'AUTHORIZED');
+    assert.equal(Number((await db('guide_billing_items').where({guide_process_id:processId,status:'BILLED'}).count('* as total').first()).total),2);
+    assert.equal((await setElectroRequired(false)).status,200);
+    assert.equal((await call('GET','/guide-processes?process_stage=billing')).data.pagination.total,1);
     const allRows=await db('guide_authorizations').where({guide_process_id:processId});assert.equal(allRows.filter(a=>a.document_type===types[0]).length,1);assert.equal(allRows.filter(a=>a.document_type===types[2]).length,2);
     await require(path.join(root,'backend/migrations/20261028000003_authorization_by_guide')).up(db);
     console.log('PASS atomic joint release/rollback/permissions and authorization per guide: consultation and physio approved/electro denied, correct therapy quota, partial queues, blocked legacy writes, revisions, independent billing, finalization/reopen and electro appeal after therapy completion.');
   } finally {
+    for (const file of uploadedGuidePaths) {
+      if (!/^[a-f0-9-]{36}\.pdf$/.test(file)) throw Error('Unsafe test guide path');
+      fs.rmSync(path.join(root,'storage/documents',file),{force:true});
+    }
     if (server) await new Promise((resolve) => server.close(resolve));
     if (guideDb) await guideDb.destroy();
     if (pool) await pool.end();

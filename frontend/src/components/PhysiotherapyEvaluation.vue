@@ -27,7 +27,7 @@
       class="mt-5 space-y-6"
       @submit.prevent="save(false)"
     >
-      <p v-if="process.continuation_of_id" class="text-sm text-gray-600">
+      <p v-if="process.continuation_of_id || process.legacy_continuation" class="text-sm text-gray-600">
         Dados da avaliação inicial, preservados para consulta. Não é necessário preencher uma nova ficha nesta continuação.
       </p>
       <p v-else class="text-sm text-gray-600">
@@ -67,7 +67,7 @@
           <div class="fields">
             <label
               >Médico / profissional solicitante<input
-                :value="props.process.continuation_of_id ? (props.evaluation?.referral_professional || '') : (props.process.doctor_name || '')"
+                :value="props.process.continuation_of_id || props.process.legacy_continuation ? (props.evaluation?.referral_professional || '') : (props.process.doctor_name || '')"
                 readonly
                 title="Médico solicitante definido na Central de Guias"
                 class="input"
@@ -387,6 +387,7 @@
           :readonly="completed || busy || !canEdit"
           @applied="applyRotation"
           @confirmed="emit('executor-updated', $event)"
+          @start-date-suggested="form.expected_start_date = $event"
         />
         <section>
           <h3>8. Responsável pela avaliação</h3>
@@ -668,7 +669,7 @@ const patientFields = computed(() => [
   { label: 'Carteirinha', value: props.process.card_number },
 ])
 function hydrate() {
-  const p = props.process.continuation_of_id ? {} : props.process,
+  const p = props.process.continuation_of_id || props.process.legacy_continuation ? {} : props.process,
     e = props.evaluation || {}
   let days = e.treatment_days ?? p.treatment_days ?? []
   if (typeof days === 'string') {
@@ -698,7 +699,7 @@ function hydrate() {
     authorization_reference: p.authorizations?.find((a:any)=>!a.document_type||a.document_type==='PHYSIOTHERAPY_GUIDE')?.authorization_number || '',
     responsible_name: '',
     responsible_crefito: '',
-    evaluation_date: date(p.assessment_date) || (props.process.continuation_of_id ? '' : localToday()),
+    evaluation_date: date(p.assessment_date) || (props.process.continuation_of_id || props.process.legacy_continuation ? '' : localToday()),
     ...JSON.parse(JSON.stringify(e)),
   })
   for (const key of ['precautions', 'conducts', 'regions', 'body_marks', 'signature_strokes'])
@@ -717,7 +718,7 @@ function hydrate() {
     if (form[key] == null) form[key] = value
   for (const k of ['evaluation_date', 'referral_date', 'expected_start_date', 'reevaluation_date'])
     form[k] = date(e[k] ?? p[k] ?? form[k])
-  if (!props.process.continuation_of_id) form.evaluation_date ||= localToday()
+  if (!props.process.continuation_of_id && !props.process.legacy_continuation) form.evaluation_date ||= localToday()
   form.individual_monitoring =
     form.individual_monitoring == null ? null : Boolean(form.individual_monitoring)
   form.treatment_days = Object.keys(dayNames).map((day) => {

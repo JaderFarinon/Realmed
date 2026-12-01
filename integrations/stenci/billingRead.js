@@ -34,6 +34,67 @@ function billingOptions(input = {}) {
   }
   return options;
 }
+function appointmentAuditOptions(input = {}) {
+  const appointmentId = String(input.appointmentId || "");
+  if (!/^[a-f0-9]{24,32}$/i.test(appointmentId))
+    throw Object.assign(new Error("Agendamento inválido."), { status: 400 });
+  return { appointmentId };
+}
+function patientAppointmentHistoryOptions(input = {}) {
+  const patientId = String(input.patientId || "");
+  if (!/^[a-f0-9]{24,32}$/i.test(patientId))
+    throw Object.assign(new Error("Paciente inválido."), { status: 400 });
+  return { patientId };
+}
+const historyDate = value => typeof value === "string" && Number.isFinite(Date.parse(value))
+  ? new Date(value).toISOString()
+  : null;
+async function patientAppointmentHistoryRead(client, input) {
+  const options = patientAppointmentHistoryOptions(input);
+  client.assertAuthenticated();
+  const data = await client.request("/v1/appointments", {
+    base: "api",
+    query: { patientId: options.patientId, startDateTime: "2020-01-01", limit: 0, offset: 0 },
+  });
+  if (!Array.isArray(data?.items) || data.items.length > 5000 ||
+      (Number.isFinite(Number(data.total)) && Number(data.total) !== data.items.length))
+    throw Object.assign(new Error("Histórico de agendamentos Stenci incompleto."), { status: 502 });
+  const items = data.items.map(row => ({
+    appointmentId: typeof row?.id === "string" ? row.id : null,
+    patientId: typeof row?.patient?.id === "string" ? row.patient.id : null,
+    scheduleId: typeof row?.schedule?.id === "string" ? row.schedule.id : typeof row?.scheduleId === "string" ? row.scheduleId : null,
+    scheduleName: typeof row?.schedule?.name === "string" ? row.schedule.name.trim().slice(0, 180) : null,
+    professionalId: typeof row?.professional?.id === "string" ? row.professional.id : null,
+    professionalName: typeof row?.professional?.name === "string" ? row.professional.name.trim().slice(0, 180) : null,
+    startDate: historyDate(row?.startDate),
+    endDate: historyDate(row?.endDate),
+    createdAt: historyDate(row?.createdAt),
+    updatedAt: historyDate(row?.updatedAt),
+    status: typeof row?.status === "string" ? row.status.slice(0, 80) : null,
+    services: Array.isArray(row?.expenses) ? row.expenses.map(item => ({
+      code: item?.expense?.code == null ? null : String(item.expense.code).replace(/\D/g, "").slice(0, 40),
+      type: typeof item?.expense?.type === "string" ? item.expense.type.slice(0, 40) : null,
+    })).filter(item => item.code || item.type) : [],
+  })).filter(row => /^[a-f0-9]{24,32}$/i.test(row.appointmentId || "") && row.patientId === options.patientId && row.startDate && row.status);
+  return { patientId: options.patientId, items, fetchedAt: new Date().toISOString() };
+}
+async function appointmentAuditRead(client, input) {
+  const options = appointmentAuditOptions(input);
+  client.assertAuthenticated();
+  const data = await client.request(`/v1/appointments/${options.appointmentId}`, { base: "apiX", query: {} });
+  if (!data || String(data.id || "") !== options.appointmentId || !Array.isArray(data.events))
+    throw Object.assign(new Error("Auditoria do agendamento Stenci inválida."), { status: 502 });
+  const events = data.events.map(event => ({
+    type: typeof event?.type === "string" ? event.type.slice(0, 80) : "",
+    value: typeof event?.value === "string" ? event.value.slice(0, 80) : "",
+    at: typeof event?.at === "string" && Number.isFinite(Date.parse(event.at)) ? new Date(event.at).toISOString() : null,
+    by: event?.by && typeof event.by.name === "string" ? {
+      id: typeof event.by.id === "string" ? event.by.id.slice(0, 100) : null,
+      name: event.by.name.trim().slice(0, 160),
+    } : null,
+  })).filter(event => event.type && event.value && event.at && event.by?.name);
+  return { appointmentId: options.appointmentId, events, fetchedAt: new Date().toISOString() };
+}
 async function billingRead(client, input) {
   const options = billingOptions(input);
   client.assertAuthenticated();
@@ -63,6 +124,15 @@ async function billingRead(client, input) {
     query,
     ...(options.kind !== "invoices" ? { base: "apiX" } : {}),
   });
+  let attendance = null;
+  if (options.kind === "calendar") {
+    attendance = await client.request("/v1/calendar/attendances", {
+      base: "apiX",
+      query: { date: options.date, scheduleId: options.scheduleId },
+    });
+    if (!Array.isArray(attendance?.items) || attendance.hasMore)
+      throw Object.assign(new Error("Lista de atendimentos Stenci incompleta."), { status: 502 });
+  }
   if (options.kind === "account") {
     if (!data || typeof data.id !== "string")
       throw Object.assign(new Error("Conta Stenci inválida."), { status: 502 });
@@ -85,10 +155,8 @@ async function billingRead(client, input) {
       name: x.name,
       place: x.place ? { id: x.place.id, name: x.place.name } : null,
     }));
-  if (options.kind === "calendar")
-    items = data.items
-      .filter((x) => x.id && x.patient?.id && !x.isSlot)
-      .map((x) => ({
+  if (options.kind === "calendar") {
+    const normalizeAppointment = (x) => ({
         id: x.id,
         patient_id: x.patient.id,
         patient_name: x.patient.name,
@@ -97,6 +165,7 @@ async function billingRead(client, input) {
         insurance_id: x.insurance?.id,
         startDate: x.startDate,
         status: x.status,
+        is_fit_in: x.isSlot === true && x.isTemp === true,
         place_id:
           typeof x.placeId === "string" ? x.placeId : x.placeId?.id || null,
         is_physiotherapy:
@@ -125,7 +194,20 @@ async function billingRead(client, input) {
           accountId: e.billing?.accountId || e.accountId || null,
           billingStatus: e.billing?.status || null,
         })),
-      }));
+      });
+    const merged = new Map();
+    for (const row of [...data.items, ...attendance.items]) {
+      if (!row?.id || !row.patient?.id || typeof row.startDate !== "string" || typeof row.status !== "string") continue;
+      const normalized = normalizeAppointment(row), previous = merged.get(String(row.id));
+      if (!previous) merged.set(String(row.id), normalized);
+      else {
+        previous.is_fit_in ||= normalized.is_fit_in;
+        if (!previous.bundle && normalized.bundle) previous.bundle = normalized.bundle;
+        if (!previous.expenses.length && normalized.expenses.length) previous.expenses = normalized.expenses;
+      }
+    }
+    items = [...merged.values()].sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)) || String(a.id).localeCompare(String(b.id)));
+  }
   if (options.kind === "invoices")
     items = data.items.map((x) => ({
       id: x.id,
@@ -142,8 +224,18 @@ async function billingRead(client, input) {
   return {
     items,
     hasMore: Boolean(data.hasMore),
+    ...(options.kind === "calendar" ? {
+      slots: [...new Set(data.items.map(item => typeof item?.startDate === "string" ? item.startDate : null).filter(Boolean))].sort(),
+    } : {}),
     fetchedAt: new Date().toISOString(),
     ...options,
   };
 }
-module.exports = { billingOptions, billingRead };
+module.exports = {
+  billingOptions,
+  billingRead,
+  appointmentAuditOptions,
+  appointmentAuditRead,
+  patientAppointmentHistoryOptions,
+  patientAppointmentHistoryRead,
+};

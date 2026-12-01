@@ -113,6 +113,7 @@ const actions = computed(() => [
     disabled:
       !props.canEdit ||
       !selected.value ||
+      selected.value.read_only ||
       (!selected.value.applicable && selected.value.document_type !== 'ELECTROSTIMULATION'),
     onClick: edit,
   },
@@ -141,6 +142,7 @@ watch(
   { immediate: true },
 )
 function edit() {
+  if (selected.value?.read_only) return
   status.value = ['BILLED', 'DELIVERED'].includes(selected.value.status) ? 'BILLED' : 'PENDING'
   applicable.value = selected.value.applicable
   notes.value = selected.value.notes || ''

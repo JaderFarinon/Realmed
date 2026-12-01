@@ -4,7 +4,13 @@ const assert = require('node:assert/strict'),
   } = require('C:/Users/jader/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'),
   { prepare } = require('./verify-screen-pattern.cjs')
 ;(async () => {
-  const browser = await chromium.launch()
+  const baseUrl = (process.env.REALMED_UI_TEST_URL || 'http://127.0.0.1:5186').replace(/\/$/, '')
+  const browser = await chromium.launch({
+    headless: true,
+    ...(process.env.REALMED_BROWSER_EXECUTABLE
+      ? { executablePath: process.env.REALMED_BROWSER_EXECUTABLE }
+      : {}),
+  })
   try {
     const p = await browser.newPage()
     await prepare(p)
@@ -13,7 +19,11 @@ const assert = require('node:assert/strict'),
       orders = [],
       withdrawalAttempts = 0,
       firstKey,
-      edits = 0
+      edits = 0,
+      pdfRequests = 0
+    const pdfDocument = await require('../../backend/node_modules/pdf-lib').PDFDocument.create()
+    pdfDocument.addPage().drawText('Pedido de compra de teste')
+    const pdfBytes = Buffer.from(await pdfDocument.save())
     const products = [
       { id: 1, code: '000001', name: 'Produto Um', balance: 5, minimum_quantity: 5 },
       { id: 2, code: '000002', name: 'Produto Dois', balance: 0, minimum_quantity: 2 },
@@ -116,9 +126,13 @@ const assert = require('node:assert/strict'),
       }
       return r.fulfill({ json: orders[0] })
     })
-    await p.goto('http://127.0.0.1:5186/estoque/requisicoes')
+    await p.route('**/api/inventory/purchase-orders/2/pdf', (r) => {
+      pdfRequests++
+      return r.fulfill({ contentType: 'application/pdf', body: pdfBytes })
+    })
+    await p.goto(`${baseUrl}/estoque/requisicoes`)
     await p.getByRole('button', { name: 'Nova requisição para consumo', exact: true }).click()
-    let d = p.getByRole('dialog')
+    let d = p.getByRole('dialog', { name: 'Nova requisição para consumo', exact: true })
     await d.getByPlaceholder('Digite o nome ou código do material').fill('Produto Um')
     await d.getByRole('option').filter({ hasText: 'Produto Um' }).click()
     await d.getByLabel('Quantidade', { exact: true }).fill('3')
@@ -126,7 +140,7 @@ const assert = require('node:assert/strict'),
     await d
       .getByRole('button', { name: 'Registrar retirada e baixar estoque', exact: true })
       .click()
-    await d.getByRole('alert').filter({ hasText: 'Saldo insuficiente' }).waitFor()
+    await p.getByRole('alert').filter({ hasText: 'Saldo insuficiente' }).waitFor()
     assert.equal(await d.locator('tbody tr[aria-selected]').count(), 1)
     await d.getByLabel('Quantidade de Produto Um', { exact: true }).fill('2')
     await d
@@ -146,12 +160,21 @@ const assert = require('node:assert/strict'),
       0,
     )
     await p.getByRole('dialog').getByRole('button', { name: 'Fechar', exact: true }).last().click()
-    await p.goto('http://127.0.0.1:5186/estoque/pedidos')
-    await p
-      .getByRole('button', { name: 'Gerar pedido automático pelo estoque mínimo', exact: true })
-      .click()
-    d = p.getByRole('dialog')
+    await p.goto(`${baseUrl}/estoque/pedidos`)
+    await p.getByRole('button', { name: 'Novo pedido de compra', exact: true }).click()
+    const purchaseMenu = p.getByRole('menu', { name: 'Novo pedido de compra', exact: true })
+    await purchaseMenu.waitFor()
+    assert.equal(await p.getByRole('dialog', { name: 'Novo pedido de compra', exact: true }).count(), 0)
+    assert.equal(await purchaseMenu.getByRole('menuitem', { name: 'Montar manualmente' }).count(), 1)
+    await p.screenshot({ path: '.deployment/stock-purchase-menu.png' })
+    await purchaseMenu.getByRole('menuitem', { name: 'Gerar automaticamente' }).click()
+    d = p.getByRole('dialog', { name: 'Gerar pedido pelo estoque mínimo', exact: true })
+    await d.getByText('2 produto(s) com saldo igual ou menor que o mínimo', { exact: false }).waitFor()
+    await d.getByText('Produto Um', { exact: true }).waitFor()
+    await d.getByText('Produto Dois', { exact: true }).waitFor()
+    assert.equal(await d.getByText('Produto Três', { exact: true }).count(), 0)
     await d.getByRole('button', { name: 'Gerar rascunho para revisão', exact: true }).click()
+    d = p.getByRole('dialog', { name: 'Pedido de compra #2', exact: true })
     await d.getByLabel('Quantidade de Produto Um', { exact: true }).waitFor()
     await d.getByLabel('Quantidade de Produto Um', { exact: true }).fill('7')
     await p.waitForTimeout(350)
@@ -177,8 +200,15 @@ const assert = require('node:assert/strict'),
     await p.getByRole('dialog').waitFor({ state: 'hidden' })
     assert.equal(edits, 1)
     assert.equal(balance, 3)
+    await p.locator('tbody tr').filter({ hasText: 'Estoque mínimo' }).first().click()
+    const popupPromise = p.waitForEvent('popup')
+    await p.getByRole('button', { name: 'Imprimir / salvar PDF', exact: true }).click()
+    const popup = await popupPromise
+    await p.waitForTimeout(300)
+    assert.equal(pdfRequests, 1)
+    await popup.close()
     console.log(
-      'PASS UI consumption with insufficient stock retry, no duplicate, read-only record, automatic draft opens for review, edit/remove/add products, no purchase deduction and responsive modal.',
+      'PASS UI consumption with insufficient stock retry, compact purchase menu, automatic recommendation/preview, manual exception, editable draft, PDF print/save and responsive modal.',
     )
   } finally {
     await browser.close()

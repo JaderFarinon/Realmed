@@ -63,13 +63,19 @@ async function main() {
       "20261019000003_expand_digital_evaluation.js",
       "20261014000001_create_inventory.js",
       "20261019000002_legacy_inventory_import.js",
+      "20261019000005_consumption_and_purchase_orders.js",
+      "20261106000001_add_local_authentication.js",
+      "20261123000006_supplier_purchase_portal.js",
       "20261027000010_treatment_stage_completion.js",
+      "20261104000001_soft_delete_guide_processes.js",
       "20261027000012_authorization_appeal.js",
       "20261027000013_authorization_documents.js",
       "20261027000014_guide_continuity.js",
       "20261028000001_physiotherapy_rotation.js",
       "20261028000002_guide_billing.js",
       "20261028000003_authorization_by_guide.js",
+      "20261127000004_treatment_settings.js",
+      "20261127000005_insurer_guide_requirements.js",
     ])
       await require(path.join(root, "backend/migrations", file)).up(db);
     const [person] = await db("people").insert({
@@ -133,10 +139,18 @@ async function main() {
     const [physio]=await db('professionals').insert({full_name:'Fisioterapeuta fictício',type:'PHYSIOTHERAPIST',council:'CREFITO',council_number:'000',state:'PR'});
     const [doctor]=await db('professionals').insert({full_name:'Médico fictício',type:'DOCTOR',council:'CRM',council_number:'000',state:'PR'});
     await db('guide_processes').where({id:processId}).update({patient_insurance_id:insurance,physiotherapist_id:physio,requesting_doctor_id:doctor,requested_sessions:10,authorization_status:'READY',document_status:'COMPLETE'});
-    assert.equal((await change('IN_PROGRESS','READY')).status,422,'Cannot bypass actual document requirements');
-    for(const type of ['CONSULTATION_GUIDE','PHYSIOTHERAPY_GUIDE']) await db('guide_process_documents').insert({guide_process_id:processId,document_type:type,file_path:'synthetic.pdf',original_name:'synthetic.pdf',mime_type:'application/pdf',file_size:5,source:'UPLOADED',document_role:'RECEIVED',is_usable:true,uploaded_by:actorId});
-    assert.equal((await change('IN_PROGRESS','READY')).status,422,'Clinical evaluation required');
+    assert.equal((await change('IN_PROGRESS','READY')).status,409,'Previous stages must be completed');
+    const completed={completed_at:'2026-10-20T12:00:00Z',completed_by:actorId};
+    const prerequisites={reception:completed,documents:completed};
+    await db('guide_processes').where({id:processId}).update({workflow_stages:JSON.stringify(prerequisites)});
+    assert.equal((await change('IN_PROGRESS','READY')).status,409,'Clinical evaluation required');
     await db('physiotherapy_evaluations').insert({guide_process_id:processId,status:'COMPLETED',created_by:actorId,updated_by:actorId});
+    assert.equal((await change('IN_PROGRESS','READY')).status,422,'Cannot bypass actual Central requirements');
+    for(const type of ['CONSULTATION_GUIDE','PHYSIOTHERAPY_GUIDE','ELECTROSTIMULATION']) await db('guide_process_documents').insert({guide_process_id:processId,document_type:type,file_path:'synthetic.pdf',original_name:'synthetic.pdf',mime_type:'application/pdf',file_size:5,source:'UPLOADED',document_role:'RECEIVED',is_usable:true,uploaded_by:actorId});
+    for(const type of ['CONSULTATION','PHYSIOTHERAPY','ELECTROSTIMULATION']) {
+      const [procedureId]=await db('procedures').insert({code:'test-'+type,description:'Teste '+type,type});
+      await db('guide_process_procedures').insert({guide_process_id:processId,procedure_id:procedureId,requested_quantity:10});
+    }
     assert.equal((await change('IN_APPEAL','READY',{notes:'Tentativa inválida'})).status,409);
     const sends=await Promise.all([change('IN_PROGRESS','READY'),change('IN_PROGRESS','READY')]);
     assert.deepEqual(sends.map(r=>r.status).sort(),[200,409]);
@@ -168,7 +182,7 @@ async function main() {
     assert.deepEqual(Buffer.from(await pdfDownload.arrayBuffer()),pdfBytes,'Original PDF bytes preserved');
     assert.equal((await fetch(base+'/guide-processes/999999/authorization-documents/'+firstAttachment.data.id+'/download',{headers:{Authorization:'Bearer '+token}})).status,404);
     assert.equal((await db('guide_processes').where({id:processId}).first()).authorization_status,'IN_PROGRESS','Attachment does not change authorization');
-    assert.equal((await db('guide_process_documents').where({guide_process_id:processId})).length,2,'Mandatory guides preserved');
+    assert.equal((await db('guide_process_documents').where({guide_process_id:processId})).length,3,'Mandatory guides preserved');
     const storage=path.join(root,'storage/documents');
     const countFiles=()=>fs.readdirSync(storage).filter(n=>n.startsWith('authorization-')).length;
     const fileCount=countFiles();
@@ -195,10 +209,19 @@ async function main() {
     }
     assert.equal(Number((await db('guide_authorizations').where({guide_process_id:processId}).count('* as n').first()).n),0,'Rejected dates do not write decisions');
     assert.equal((await change('AUTHORIZED','IN_PROGRESS',{authorized_sessions:0})).status,422);
-    assert.equal((await change('DENIED','IN_PROGRESS',{notes:'Negativa de autorização',authorization_date:'2026-10-25',expiration_date:'2026-11-25'})).status,200);
+    assert.deepEqual((await call('GET','/treatment-settings')).data,{validate_authorization_date_order:true,revision:0});
+    assert.equal((await call('PUT','/treatment-settings',{validate_authorization_date_order:'false',revision:0})).status,422);
+    const turnOff=await call('PUT','/treatment-settings',{validate_authorization_date_order:false,revision:0});
+    assert.equal(turnOff.status,200);
+    assert.deepEqual(turnOff.data,{validate_authorization_date_order:false,revision:1});
+    assert.equal((await call('PUT','/treatment-settings',{validate_authorization_date_order:true,revision:0})).status,409);
+    assert.equal((await change('AUTHORIZED','IN_PROGRESS',{authorized_sessions:10,authorization_date:'2026-02-30'})).status,422);
+    assert.equal((await call('POST',url+'/authorizations',{status:'AUTHORIZED',authorized_sessions:10,authorization_date:'2026-10-19',expiration_date:'2026-10-18'})).status,422);
+    assert.equal((await change('DENIED','IN_PROGRESS',{notes:'Negativa de autorização',authorization_date:'2026-10-19',expiration_date:'2026-11-25'})).status,200);
     const savedDates=(await call('GET',url)).data.authorizations[0];
-    assert.equal(savedDates.authorization_date,'2026-10-25','Authorization DATE must round-trip as calendar date');
+    assert.equal(savedDates.authorization_date,'2026-10-19','Backdated authorization must round-trip as calendar date');
     assert.equal(savedDates.expiration_date,'2026-11-25','Expiry DATE must round-trip as calendar date');
+    assert.equal((await call('PUT','/treatment-settings',{validate_authorization_date_order:true,revision:1})).status,200);
     const denial=await db('guide_authorizations').where({guide_process_id:processId}).first();
     assert.equal(denial.status,'DENIED');
     assert.equal((await change('IN_APPEAL','DENIED')).status,422);
@@ -216,7 +239,7 @@ async function main() {
     assert.equal((await change('DENIED','AUTHORIZED',{notes:'Não deve alterar'})).status,409);
     assert.equal((await uploadPdf()).status,409,'Closed authorization prevents attachments');
     assert.equal((await fetch(base+attachmentUrl,{headers:{Authorization:'Bearer '+token}})).status,200,'Closed stage still allows reading attachments');
-    await db('guide_processes').where({id:processId}).update({workflow_stages:null,treatment_status:'IN_PROGRESS'});
+    await db('guide_processes').where({id:processId}).update({workflow_stages:JSON.stringify(prerequisites),treatment_status:'IN_PROGRESS'});
     assert.equal((await change('READY','AUTHORIZED',{notes:'Não deve regredir'})).status,409);
     await db('guide_processes').where({id:processId}).update({treatment_status:'WAITING'});
     assert.equal((await change('READY','AUTHORIZED',{notes:'Revisão da solicitação'})).status,200);

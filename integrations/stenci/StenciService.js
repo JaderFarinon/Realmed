@@ -45,9 +45,28 @@ class StenciService {
   async billingRead(options) {
     return require("./billingRead").billingRead(this.client, options);
   }
+  async appointmentAuditRead(options) {
+    return require("./billingRead").appointmentAuditRead(this.client, options);
+  }
+  async patientAppointmentHistoryRead(options) {
+    return require("./billingRead").patientAppointmentHistoryRead(this.client, options);
+  }
+  async holidayPatientRead(options) {
+    return require('./holidayRead').holidayPatientRead(this.client, options);
+  }
+  async receptionAgendaDay(date) {
+    return require('./receptionAgendaRead').readDay(this.client, date);
+  }
   async physioRead(options) {
     return require('./physioRead').physioRead(this.client, options);
   }
+  physioAppointment(appointmentId) { return require('./physioClinical').appointment(this.client, appointmentId); }
+  physioStartAppointment(appointmentId) { return require('./physioClinical').startAppointment(this.client, appointmentId); }
+  physioMarkAppointmentMissed(appointmentId) { return require('./physioClinical').markAppointmentMissed(this.client, appointmentId); }
+  physioDefaultTemplate() { return require('./physioClinical').defaultTemplate(this.client); }
+  physioCreateRecord(body) { return require('./physioClinical').createRecord(this.client, body); }
+  physioUpdateRecord(recordId, body) { return require('./physioClinical').updateRecord(this.client, recordId, body); }
+  physioReadRecord(recordId) { return require('./physioClinical').readRecord(this.client, recordId); }
   async listInsurancePlans() {
     return this.list("/v1/insurance-plans", {
       limit: 0,

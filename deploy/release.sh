@@ -44,6 +44,32 @@ if [ "$healthy" != true ]; then
     echo 'Health check failed; previous application version restored. Database migrations were not rolled back.' >&2
     exit 1
 fi
+# Only this application's server block changes. Preserve the prior file for rollback.
+nginx_file=/etc/nginx/sites-available/realmed
+if ! cmp -s "$target/deploy/application.nginx.conf" "$nginx_file"; then
+    test "$(readlink -f /etc/nginx/sites-enabled/realmed)" = "$nginx_file"
+    cp -p "$nginx_file" "$root/shared/application.nginx.before-$release"
+    cp "$target/deploy/application.nginx.conf" "$nginx_file.next"
+    mv -f "$nginx_file.next" "$nginx_file"
+    if ! nginx -t || ! nginx -s reload; then
+        cp "$root/shared/application.nginx.before-$release" "$nginx_file"
+        nginx -t && nginx -s reload
+        cp "$root/shared/backend.env.before-$release" "$root/shared/backend.env"
+        switch_to "$previous"
+        echo 'Realmed routing check failed; previous configuration and application restored.' >&2
+        exit 1
+    fi
+fi
+if ! curl -fsS -H 'Host: realmed.qyvia.com.br' http://10.100.67.92:5185/docs/login >/dev/null; then
+    if [ -f "$root/shared/application.nginx.before-$release" ]; then
+        cp "$root/shared/application.nginx.before-$release" "$nginx_file"
+        nginx -t && nginx -s reload
+    fi
+    cp "$root/shared/backend.env.before-$release" "$root/shared/backend.env"
+    switch_to "$previous"
+    echo 'Realmed documentation health failed; previous application restored.' >&2
+    exit 1
+fi
 pm2 save >/dev/null
 printf '%s\n' "$previous" > "$root/shared/previous-release"
 echo "Published Realmed release $release"

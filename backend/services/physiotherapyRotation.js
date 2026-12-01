@@ -22,7 +22,30 @@ const calendarDate = (value) =>
   new Date(value).toISOString().slice(0, 10) === value;
 const time = (minutes) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-function normalize(input = {}) {
+function addDays(date, count) {
+  const day = new Date(date + "T12:00:00Z");
+  day.setUTCDate(day.getUTCDate() + count);
+  return day.toISOString().slice(0, 10);
+}
+function mergeClosedPeriods(periods = []) {
+  if (!Array.isArray(periods)) fail("Informe períodos de fechamento válidos.");
+  const ordered = periods.map(period => {
+    const { startDate, endDate } = period || {};
+    if (!calendarDate(startDate) || !calendarDate(endDate) || startDate > endDate || endDate >= '9999-12-31')
+      fail("Informe períodos de fechamento válidos.");
+    return { startDate, endDate };
+  }).sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const merged = [];
+  for (const period of ordered) {
+    const last = merged.at(-1);
+    if (last && period.startDate <= addDays(last.endDate, 1)) {
+      if (period.endDate > last.endDate) last.endDate = period.endDate;
+    } else merged.push(period);
+  }
+  return merged;
+}
+
+function normalize(input = {}, closedPeriods = []) {
   const startDate = String(input.startDate || ""),
     total = Number(input.total);
   if (
@@ -55,17 +78,23 @@ function normalize(input = {}) {
   )
     fail("Selecione os dias e informe o horário desejado em cada dia.");
   const sessions = [];
-  const date = new Date(startDate + "T12:00:00Z");
+  let current = startDate, closedIndex = 0;
   for (let offset = 0; sessions.length < total && offset < 420; offset++) {
-    const day = DAYS[date.getUTCDay()],
+    while (closedPeriods[closedIndex]?.endDate < current) closedIndex++;
+    const closure = closedPeriods[closedIndex];
+    if (closure && closure.startDate <= current) {
+      current = addDays(closure.endDate, 1);
+      closedIndex++;
+    }
+    const day = DAYS[new Date(current + "T12:00:00Z").getUTCDay()],
       wanted = days.find((d) => d.day === day);
     if (wanted)
       sessions.push({
-        date: date.toISOString().slice(0, 10),
+        date: current,
         day,
         time: wanted.time,
       });
-    date.setUTCDate(date.getUTCDate() + 1);
+    if (sessions.length < total) current = addDays(current, 1);
   }
   if (sessions.length !== total) fail("O período solicitado é muito extenso.");
   return { startDate, total, days, sessions };
@@ -138,56 +167,64 @@ function blocks(items, date) {
       slot: g.find((x) => x.available)?.minute,
     }));
 }
+function observedBlocks(snapshots) {
+  const cache = new Map();
+  return (scheduleId, date) => {
+    const key = `${scheduleId}:${date}`;
+    if (!cache.has(key)) cache.set(key, blocks(snapshots[key] || [], date));
+    return cache.get(key);
+  };
+}
+
+function matchingSessions(request, scheduleId, blocksFor) {
+  const chosen = [];
+  for (const day of request.days) {
+    const occurrences = request.sessions.filter((s) => s.day === day.day);
+    if (!occurrences.length) continue;
+    const wanted =
+      Number(day.time.slice(0, 2)) * 60 + Number(day.time.slice(3));
+    const daily = occurrences.map((s) => ({
+      session: s,
+      blocks: blocksFor(scheduleId, s.date).filter((b) => b.free > 0 && Math.abs(b.base - wanted) <= 25),
+    }));
+    const common = daily[0].blocks.filter((b) =>
+      daily.every((d) => d.blocks.some((x) => x.base === b.base)),
+    );
+    common.sort(
+      (a, b) =>
+        Math.abs(a.base - wanted) - Math.abs(b.base - wanted) ||
+        a.base - b.base,
+    );
+    if (!common.length) return null;
+    for (const d of daily) {
+      const b = d.blocks.find((b) => b.base === common[0].base);
+      chosen.push({
+        date: d.session.date,
+        day: day.day,
+        requested_time: day.time,
+        session_time: time(b.base),
+        stenci_time: time(b.slot),
+        free: b.free,
+        capacity: b.capacity,
+        difference_minutes: b.base - wanted,
+      });
+    }
+  }
+  return chosen.sort((a, b) => a.date.localeCompare(b.date));
+}
+
 function rank(request, agendas, snapshots, assignments = []) {
   const candidates = [];
+  const blocksFor = observedBlocks(snapshots);
   for (const agenda of agendas) {
-    const chosen = [];
-    let valid = true;
-    for (const day of request.days) {
-      const occurrences = request.sessions.filter((s) => s.day === day.day);
-      if (!occurrences.length) continue;
-      const wanted =
-        Number(day.time.slice(0, 2)) * 60 + Number(day.time.slice(3));
-      const daily = occurrences.map((s) => ({
-        session: s,
-        blocks: blocks(
-          snapshots[`${agenda.schedule_id}:${s.date}`] || [],
-          s.date,
-        ).filter((b) => b.free > 0 && Math.abs(b.base - wanted) <= 25),
-      }));
-      const common = daily[0].blocks.filter((b) =>
-        daily.every((d) => d.blocks.some((x) => x.base === b.base)),
-      );
-      common.sort(
-        (a, b) =>
-          Math.abs(a.base - wanted) - Math.abs(b.base - wanted) ||
-          a.base - b.base,
-      );
-      if (!common.length) {
-        valid = false;
-        break;
-      }
-      for (const d of daily) {
-        const b = d.blocks.find((b) => b.base === common[0].base);
-        chosen.push({
-          date: d.session.date,
-          day: day.day,
-          requested_time: day.time,
-          session_time: time(b.base),
-          stenci_time: time(b.slot),
-          free: b.free,
-          capacity: b.capacity,
-          difference_minutes: b.base - wanted,
-        });
-      }
-    }
-    if (!valid) continue;
+    const chosen = matchingSessions(request, agenda.schedule_id, blocksFor);
+    if (!chosen) continue;
     const previous = assignments.filter(
       (a) => Number(a.professional_id) === Number(agenda.professional_id),
     );
     candidates.push({
       ...agenda,
-      sessions: chosen.sort((a, b) => a.date.localeCompare(b.date)),
+      sessions: chosen,
       max_difference: Math.max(
         ...chosen.map((s) => Math.abs(s.difference_minutes)),
       ),
@@ -216,4 +253,4 @@ function rank(request, agendas, snapshots, assignments = []) {
       i,
   );
 }
-module.exports = { normalize, matrixSchedules, blocks, rank, plain, localStart };
+module.exports = { normalize, mergeClosedPeriods, matrixSchedules, blocks, rank, plain, localStart, addDays, observedBlocks, matchingSessions };

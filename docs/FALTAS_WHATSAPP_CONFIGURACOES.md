@@ -1,0 +1,20 @@
+## CONTATOS, AUDITORIA E WEBHOOK DE INTERRUPÇÃO — 27/11/2026
+
+Release 20261127-113250, contrato 1.9.0. Ler docs/CONTATOS_FALTAS_E_AVISO_INTERRUPCAO.md. A pedido do usuário, retomada a integração antes adiada: callbacks de contato e recibos finais, auditoria com histórico persistente e outbox do aviso após ação humana CANCEL totalmente reconciliada. Esse aviso é a exceção autorizada de webhook Realmed → Omnvye; outras rotinas continuam por consulta API. URL/chave do parceiro ainda não fornecidas: não ativar exemplo nem afirmar mensagem real enviada. Configuração em Atendimento WhatsApp, cifrada e por revisão. Novos endpoints exigem concessão exata, sem auto-grants. Aplicação das correções foi ativada pelo outro chat e permaneceu habilitada, sem alteração de ambiente nesta publicação. Não inferir faturamento/alta a partir do aviso; antigos rascunhos de pausa/faturamento em .deployment continuam fora da publicação. Atualizar docs privados e fluxo separado, preservando formato e setas completas.
+
+# Parâmetros de faltas no WhatsApp — 26/11/2026
+
+Contrato 1.6.0. Configurações → Atendimento WhatsApp → Faltas e retomada contém:
+
+- Quantidade de faltas consecutivas para contato: `absenceMinimumMisses`, inteiro de 1 a 30, padrão inicial 3.
+- Prazo sem resposta ao contato de faltas (horas): `absenceResponseWaitingHours`, inteiro de 1 a 720, padrão inicial 48, conforme o prazo previamente definido pelo usuário.
+
+GET `/settings` da integração informa os valores. PUT `/api/whatsapp/settings` continua administrativo, por revisão/transação/auditoria, sem concessão nova aos usuários API. Clientes administrativos anteriores que omitam os dois campos preservam os valores atuais. Migration aditiva mantém as configurações de conversão, unidades, contas e concessões existentes. Confirmação de agenda continua sem expiração; o prazo é apenas do relatório de faltas sem resposta. Não habilita cancelamento automático por silêncio.
+
+POST `/absence-batches` aceita corpo omitido ou `{}` para hoje em America/Sao_Paulo, pelo relógio do servidor. `{ "date": "AAAA-MM-DD" }` consulta dia anterior. Recusa data inválida/futura. Não aceita `minimumMisses`, `historyStart`, `rule` nem outros campos: 422 ABSENCE_SETTINGS_ONLY. A Realmed define o histórico disponível, enfileira a data consultada e exige cobertura completa. O critério mantém falta no dia consultado e quantidade configurada de faltas consecutivas; comparecimento ou situação pendente interrompe a sequência, cancelamento/remarcação não conta. O funcionamento existente de contato/retomada/desistência permanece separado.
+
+Lote novo guarda o mínimo e `settings_revision`. Alterar parâmetros não reescreve lotes, decisões ou reposições já existentes. A configuração é revalidada sob lock antes da criação; mudança durante a consulta retorna conflito, sem criar um lote com regra superada. Repetir consulta equivalente recupera o mesmo lote. Deduplicar contatos por paciente enquanto existir conversa ativa, inclusive entre lotes de dias/regras diferentes.
+
+GET `/absence-followups` recebe apenas paginação opcional. Usa o prazo atual salvo e informa `waitingHours`/`settingsRevision`; `waitingHours` na query retorna 422 ABSENCE_SETTINGS_ONLY. Conta desde o primeiro envio real registrado em `/contact`, nunca desde a consulta do endpoint ou da agenda. Caso aparece ao atingir exatamente o prazo; uma resposta o retira naturalmente do relatório. Alterar prazo não reinicia a contagem. Não é uma reconstrução histórica das respostas do paciente.
+
+Validação HTTP/MySQL isolada em deploy/test-whatsapp-absence-settings.cjs: mínimo salvo modifica elegibilidade, corpo omitido/vazio, data pretérita, validação de datas/intervalos, parâmetros externos recusados, conflitos, preservação de lotes e valores omitidos por cliente antigo, limite exato de horas e isolamento de conta. frontend/scripts/verify-whatsapp-settings.cjs confere salvar/reabrir os campos, endereço, rascunho e disposição responsiva. Publicação efetiva registrada em deploy/README.md.

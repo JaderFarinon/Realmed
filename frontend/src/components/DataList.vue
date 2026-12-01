@@ -4,6 +4,7 @@
     @update:page-size="autoSize"
     :row-height="rowHeight"
     :measure-rows="measureRows"
+    :layout-key="layoutKey"
     :loading="loading"
     :bounded="bounded"
     :embedded="embedded"
@@ -108,6 +109,7 @@ const props = withDefaults(
     embedded?: boolean
     rowHeight?: number
     measureRows?: boolean
+    layoutKey?: string
     selectable?: boolean
     serverTotal?: number
     page?: number

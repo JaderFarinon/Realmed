@@ -140,7 +140,7 @@ import { computed, ref, onMounted } from 'vue'
 import PageShell from '@/components/PageShell.vue'
 import DataList from '@/components/DataList.vue'
 import ListDetailDialog from '@/components/ListDetailDialog.vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import api from '@/plugins/axios'
 import { useAuthUser } from '@/composables/useAuthUser'
 type Action = 'canView' | 'canCreate' | 'canEdit' | 'canDelete'
@@ -163,6 +163,7 @@ const users = ref<
     username: string
     email: string
     role: string
+    account_type?: 'STAFF' | 'SUPPLIER' | 'API'
     sector_id: number | null
     profile: string | null
   }>
@@ -334,7 +335,7 @@ async function save() {
 const functionSearch = ref(''), selectedModule = ref('')
 const matrixReadOnly = computed(() => ['admin','masteradmin'].includes(role.value))
 const sectorRequired = computed(() => !matrixReadOnly.value && matrix.value.some(p => p.canCreate && ['inventory_consumptions','inventory_requests'].includes(p.moduleKey)))
-const moduleName = (key: string) => key.startsWith('indicator_') ? 'Indicadores' : key === 'events' ? 'Eventos' : key.startsWith('inventory_') ? 'Estoque' : key.startsWith('billing_') ? 'Faturamento' : ['guide_processes','guide_billing','authorizations'].includes(key) ? 'Tratamentos' : key === 'patients' ? 'Pacientes' : key === 'integrations' ? 'Integrações' : 'Cadastros'
+const moduleName = (key: string) => key.startsWith('indicator_') ? 'Indicadores' : key === 'events' ? 'Eventos' : key === 'whatsapp_automation' ? 'WhatsApp' : key === 'reception_audit' ? 'Recepção' : key.startsWith('inventory_') ? 'Estoque' : key === 'financial_transfers' ? 'Financeiro' : key.startsWith('billing_') ? 'Faturamento' : ['guide_processes','guide_billing','authorizations'].includes(key) ? 'Tratamentos' : key === 'patients' ? 'Pacientes' : key === 'integrations' ? 'Integrações' : 'Cadastros'
 const moduleNames = computed(() => [...new Set(matrix.value.map(p => moduleName(p.moduleKey)))].sort((a,b)=>a.localeCompare(b,'pt-BR')))
 const permissionGroups = computed(() => moduleNames.value.filter(name => !selectedModule.value || selectedModule.value === name).map(name => ({name,items:matrix.value.filter(p => moduleName(p.moduleKey) === name && (p.label + ' ' + name).toLocaleLowerCase('pt-BR').includes(functionSearch.value.toLocaleLowerCase('pt-BR')))})).filter(group => group.items.length))
 function applyGroup(items: Permission[], mode: 'all' | 'withoutDelete' | 'view' | 'none') {
@@ -393,6 +394,10 @@ const filteredUsers = computed(() =>
 )
 async function openEditor() {
   if (!selected.value || loading.value || saving.value) return
+  if (selected.value.account_type === 'API') {
+    await apiUserRouter.push({path:'/usuarios',query:{apiUserId:selected.value.id}})
+    return
+  }
   selectedId.value = selected.value.id
   editorOpen.value = true
   await selectUser()
@@ -401,11 +406,12 @@ const toolbarActions = computed(() => [
   {
     icon: 'edit',
     label: 'Editar permissões do usuário selecionado',
-    disabled: !selected.value,
+    disabled: !selected.value || selected.value.account_type === 'SUPPLIER',
     onClick: openEditor,
   },
   { icon: 'refresh', label: 'Atualizar', onClick: refresh },
 ])
+const apiUserRouter = useRouter()
 onMounted(async () => {
   try {
     catalog.value = (await api.get('/permissoes/catalog')).data

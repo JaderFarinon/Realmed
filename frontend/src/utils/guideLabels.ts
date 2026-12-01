@@ -53,6 +53,17 @@ export const documentTypeLabels = {
   INSURANCE_CARD: 'Carteirinha',
   OTHER: 'Outros',
 } as const
+export const centralGuideSettings = [
+  { key: 'require_consultation_guide', type: 'CONSULTATION_GUIDE', label: 'Guia de consulta / avaliação' },
+  { key: 'require_physiotherapy_guide', type: 'PHYSIOTHERAPY_GUIDE', label: 'Guia de fisioterapia' },
+  { key: 'require_electrostimulation_guide', type: 'ELECTROSTIMULATION', label: 'Guia de eletroestimulação' },
+] as const
+export const centralGuideTypes = centralGuideSettings.map(({ type }) => type)
+
+export function requiredGuideTypes(policy: unknown, continuation = false): readonly string[] {
+  return centralGuideTypes.filter(type =>
+    !(continuation && type === 'CONSULTATION_GUIDE') && (!Array.isArray(policy) || policy.includes(type)))
+}
 export const pendingStatusLabels = { OPEN: 'Em aberto', RESOLVED: 'Resolvida' } as const
 
 export const historyLabels: Record<string, string> = {

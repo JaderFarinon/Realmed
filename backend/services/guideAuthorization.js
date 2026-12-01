@@ -5,6 +5,8 @@ const labels = {
   ELECTROSTIMULATION: "Eletroestimulação",
 };
 const workflow = require("./authorizationWorkflow");
+const { requiredForTreatment, isDocumentComplete } = require('./guideWorkflow');
+const { isContinuation, consultationWaived } = require('./guideContinuity');
 const fail = (message, status = 422) => {
   throw Object.assign(new Error(message), { status });
 };
@@ -23,7 +25,7 @@ async function assertLegacy(db, id) {
     );
 }
 async function list(db, p) {
-  const [items, docs, procedures, billing, legacy] = await Promise.all([
+  const [items, docs, procedures, billing, legacy, required] = await Promise.all([
     db("guide_authorization_items")
       .where({ guide_process_id: p.id })
       .select(
@@ -48,21 +50,17 @@ async function list(db, p) {
       .whereNull("document_type")
       .orderBy("id", "desc")
       .first(),
+    requiredForTreatment(db, p.id),
   ]);
   return types.map((type) => {
     const row = items.find((i) => i.document_type === type),
       individual = Boolean(row?.is_individual),
       source = individual ? row : legacy || {};
-    const applicable = true;
+    const applicable = !consultationWaived(p, type);
+    const document_required = required.includes(type);
     let status = individual ? row.status : p.authorization_status;
     if (["NOT_READY", "READY"].includes(status))
-      status = docs.some(
-        (d) =>
-          d.document_type === type &&
-          (d.document_role === "GENERATED" ||
-            d.is_usable === 1 ||
-            d.is_usable === true),
-      )
+      status = (!document_required || isDocumentComplete(docs, [type]))
         ? "READY"
         : "NOT_READY";
     return {
@@ -70,6 +68,7 @@ async function list(db, p) {
       document_type: type,
       label: labels[type],
       applicable,
+      document_required,
       status,
       revision: Number(row?.revision || 0),
       is_individual: individual,
@@ -97,7 +96,7 @@ function partial(items) {
 }
 async function freeze(db, p) {
   const current = await list(db, p);
-  for (const item of current) {
+  for (const item of current.filter(item => item.applicable)) {
     const data = {
       status: item.status,
       is_individual: true,
@@ -150,7 +149,7 @@ async function change(db, processId, actor, body) {
       typeof body.applicable !== "boolean")
   )
     fail("Aplicabilidade inválida.");
-  if (body.applicable === false) fail('As três guias são obrigatórias e não podem ser marcadas como não aplicáveis.');
+  if (body.applicable === false) fail('A aplicabilidade da guia é definida pelo ciclo de tratamento.');
   if (!before.applicable && body.applicable !== true)
     fail("Esta guia não faz parte deste ciclo.");
   const current = before.status,
@@ -187,12 +186,12 @@ async function change(db, processId, actor, body) {
     (target === "IN_PROGRESS" && current !== "READY")
   )
     if (!input.notes) fail("Informe o motivo ou observação desta mudança.");
-  if (target === "IN_PROGRESS" || target === "READY") {
+  if (before.document_required && (target === "IN_PROGRESS" || target === "READY")) {
     const docs = await db("guide_process_documents")
       .where({ guide_process_id: processId, document_type: body.document_type })
       .whereNull("deleted_at");
     if (
-      !require("./guideWorkflow").isDocumentComplete(docs, [body.document_type])
+      !isDocumentComplete(docs, [body.document_type])
     )
       fail("Anexe ou gere uma guia adequada antes de encaminhar.");
   }
@@ -204,7 +203,7 @@ async function change(db, processId, actor, body) {
       !p.patient_insurance_id ||
       !p.requesting_doctor_id ||
       !p.physiotherapist_id ||
-      (!p.continuation_of_id && !evaluation) ||
+      (!require('./guideContinuity').isContinuation(p) && !evaluation) ||
       (body.document_type !== "CONSULTATION_GUIDE" && !p.requested_sessions)
     )
       fail(
@@ -220,10 +219,7 @@ async function change(db, processId, actor, body) {
   if (workflow.finals.includes(target) && open.length)
     fail("Resolva as pendências desta guia antes de registrar a decisão.");
   if (workflow.finals.includes(target)) {
-    const minimum =
-      before.requested_at ||
-      (await workflow.authorizationDateLimit(db, processId));
-    workflow.validateAuthorizationDates(input, minimum);
+    await workflow.validateTreatmentAuthorizationDates(db, processId, input, before.requested_at);
     if (!p.patient_insurance_id)
       fail("Informe o convênio antes de registrar a decisão.");
     if (target === "AUTHORIZED" && !(input.authorized_sessions > 0))
@@ -339,6 +335,9 @@ async function canFinalize(db, p) {
     items.every((i) => workflow.finals.includes(i.status)) &&
     !(await db("guide_process_pending_items")
       .where({ guide_process_id: p.id, status: "OPEN" })
+      .modify(query => {
+        if (isContinuation(p)) query.where(q => q.whereNull('document_type').orWhereNot('document_type', 'CONSULTATION_GUIDE'));
+      })
       .first())
   );
 }

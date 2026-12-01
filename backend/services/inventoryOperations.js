@@ -154,6 +154,7 @@ async function minimumItems(db, sectorId) {
 async function purchase(db, user, body, automatic = false) {
   const input = {
       sector_id: integer(body.sector_id || user.sector_id, "Setor"),
+      supplier_id: body.supplier_id ? integer(body.supplier_id, "Fornecedor") : null,
       notes: notes(body.notes),
       source: automatic ? "MINIMUM" : "MANUAL",
       ...(!automatic ? { items: items(body.items) } : {}),
@@ -161,6 +162,8 @@ async function purchase(db, user, body, automatic = false) {
     token = identity(body, input);
   return db.transaction(async (trx) => {
     await sector(trx, user, input.sector_id, true);
+    if (input.supplier_id && !(await trx('inventory_suppliers').where({ id: input.supplier_id, active: 1 }).first()))
+      fail('Fornecedor não encontrado ou inativo.');
     await trx("users").where({ id: user.id }).forUpdate().first();
     const old = await existing(trx, "inventory_purchase_orders", user, token);
     if (old) return old;
@@ -186,6 +189,7 @@ async function purchase(db, user, body, automatic = false) {
       notes: input.notes,
       source: input.source,
       created_by: user.id,
+      supplier_id: input.supplier_id,
       ...token,
     });
     await trx("inventory_purchase_order_items").insert(
@@ -209,7 +213,8 @@ async function access(db, user, id, purchase, lock = false) {
 }
 async function editPurchase(db, user, id, body) {
   const rows = items(body.items),
-    note = notes(body.notes);
+    note = notes(body.notes),
+    supplierId = body.supplier_id ? integer(body.supplier_id, 'Fornecedor') : null;
   return db.transaction(async (trx) => {
     const old = await access(trx, user, id, true, true);
     if (old.status !== "DRAFT")
@@ -219,6 +224,8 @@ async function editPurchase(db, user, id, body) {
         "O pedido foi alterado por outro usuário. Reabra para revisar.",
         409,
       );
+    if (supplierId && !(await trx('inventory_suppliers').where({ id: supplierId, active: 1 }).first()))
+      fail('Fornecedor não encontrado ou inativo.');
     await activeProducts(trx, rows);
     const previous = await trx("inventory_purchase_order_items").where({
       purchase_order_id: old.id,
@@ -241,6 +248,7 @@ async function editPurchase(db, user, id, body) {
       .where({ id: old.id })
       .update({
         notes: note,
+        supplier_id: supplierId,
         revision: old.revision + 1,
         updated_at: trx.fn.now(),
       });

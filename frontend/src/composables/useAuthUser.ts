@@ -6,6 +6,9 @@ export interface AuthUser {
   username: string
   role: string
   authProvider?: 'STENCI' | 'LOCAL'
+  accountType?: 'STAFF' | 'SUPPLIER' | 'API'
+  supplierId?: number | null
+  supplierName?: string | null
   physiotherapistId?: number | null
   name?: string | null
   email?: string | null
@@ -56,7 +59,7 @@ export function useAuthUser() {
     moduleKey: string,
     permission: 'canView' | 'canCreate' | 'canEdit' | 'canDelete' = 'canEdit',
   ) => {
-    if (!user.value) return false
+    if (!user.value || user.value.accountType === 'API') return false
     if (
       user.value.permissionsEnabled === false ||
       ['admin', 'masteradmin'].includes(user.value.role)

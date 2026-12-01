@@ -1,0 +1,23 @@
+{
+  "pages": 12,
+  "steps": 328,
+  "transitions": 441,
+  "decisions": 101,
+  "deadEnds": 0,
+  "unreachableSteps": 0,
+  "unknownEndpoints": 0,
+  "gaps": [
+    {
+      "id": "S16",
+      "issue": "Ajuda humana para dado/identidade inconclusivo, ausência de vaga, série financeira ainda não validada, transferência ou encaixe sem contrato. Preferência explícita pode voltar à consulta normal."
+    },
+    {
+      "id": "B11",
+      "issue": "scheduleBlockSeriesTransfer=false: transferência nativa preservando série aguarda HAR específico. O endpoint do plano recusa a escrita antes de criar uma cópia avulsa."
+    },
+    {
+      "id": "B16",
+      "issue": "Equipe resolve transferência/encaixe/financeiro ainda sem contrato ou outras exceções. /resolve confere destino do paciente, vínculo da série e remoção da origem; mesma hora em outra agenda não é tratada como sobreposição no período bloqueado."
+    }
+  ]
+}

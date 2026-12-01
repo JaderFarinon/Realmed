@@ -1,32 +1,58 @@
 <template>
   <div class="table-action-toolbar" role="toolbar" :aria-label="label">
-    <button
+    <div
       v-for="action in actions"
       :key="action.id || action.label"
-      type="button"
-      class="table-action-button"
-      :class="{
-        'is-danger': action.variant === 'danger',
-        'is-primary': action.variant === 'primary',
-      }"
-      :title="action.title || action.label"
-      :aria-label="action.label"
-      :disabled="busy || action.disabled"
-      @click="action.onClick()"
+      class="table-action-menu"
     >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
+      <button
+        type="button"
+        class="table-action-button"
+        :class="{
+          'is-danger': action.variant === 'danger',
+          'is-primary': action.variant === 'primary',
+        }"
+        :title="action.title || action.label"
+        :aria-label="action.label"
+        :aria-haspopup="action.menu?.length ? 'menu' : undefined"
+        :aria-expanded="action.menu?.length ? openMenu === actionKey(action) : undefined"
+        :disabled="busy || action.disabled"
+        @click="activate(action)"
+        @keydown.down.prevent="openActionMenu(action)"
       >
-        <path :d="icons[action.icon] || icons.open" />
-      </svg>
-      <span class="sr-only">{{ action.label }}</span>
-    </button>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path :d="icons[action.icon] || icons.open" />
+        </svg>
+        <span class="sr-only">{{ action.label }}</span>
+      </button>
+      <div
+        v-if="action.menu?.length && openMenu === actionKey(action)"
+        class="table-action-dropdown"
+        role="menu"
+        :aria-label="action.label"
+        @keydown.esc.stop.prevent="closeMenu"
+      >
+        <button
+          v-for="item in action.menu"
+          :key="item.label"
+          type="button"
+          class="table-action-dropdown-item"
+          role="menuitem"
+          :disabled="item.disabled"
+          @click="chooseMenuItem(item)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+    </div>
     <span v-if="selectionLabel" class="table-selection-label" role="status">{{
       selectionLabel
     }}</span>
@@ -34,6 +60,12 @@
   </div>
 </template>
 <script setup lang="ts">
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+export interface TableActionMenuItem {
+  label: string
+  disabled?: boolean
+  onClick: () => unknown
+}
 export interface TableAction {
   id?: string
   label: string
@@ -41,9 +73,10 @@ export interface TableAction {
   icon: string
   disabled?: boolean
   variant?: 'danger' | 'primary'
-  onClick: () => unknown
+  menu?: TableActionMenuItem[]
+  onClick?: () => unknown
 }
-withDefaults(
+const props = withDefaults(
   defineProps<{
     actions: TableAction[]
     busy?: boolean
@@ -52,6 +85,34 @@ withDefaults(
   }>(),
   { label: 'Ações da listagem' },
 )
+const openMenu = ref('')
+const actionKey = (action: TableAction) => action.id || action.label
+function activate(action: TableAction) {
+  if (action.menu?.length) {
+    openMenu.value = openMenu.value === actionKey(action) ? '' : actionKey(action)
+    return
+  }
+  action.onClick?.()
+}
+async function openActionMenu(action: TableAction) {
+  if (!action.menu?.length || props.busy || action.disabled) return
+  openMenu.value = actionKey(action)
+  await nextTick()
+  document.querySelector<HTMLElement>('.table-action-dropdown [role="menuitem"]')?.focus()
+}
+function chooseMenuItem(item: TableActionMenuItem) {
+  if (item.disabled) return
+  openMenu.value = ''
+  item.onClick()
+}
+function closeMenu() {
+  openMenu.value = ''
+}
+function closeFromOutside(event: PointerEvent) {
+  if (!(event.target as Element).closest('.table-action-menu')) closeMenu()
+}
+onMounted(() => document.addEventListener('pointerdown', closeFromOutside))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', closeFromOutside))
 const icons: Record<string, string> = {
   add: 'M12 5v14M5 12h14',
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
@@ -81,3 +142,40 @@ const icons: Record<string, string> = {
   file: 'M5 3h9l5 5v13H5V3Zm9 0v6h5M8 13h8M8 17h8',
 }
 </script>
+<style scoped>
+.table-action-menu {
+  position: relative;
+  flex: none;
+}
+.table-action-dropdown {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  z-index: 70;
+  min-width: 13rem;
+  padding: 0.3rem;
+  border: 1px solid #e4e7ec;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 8px 20px rgb(16 24 40 / 14%);
+}
+.table-action-dropdown-item {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  padding: 0.55rem 0.7rem;
+  color: #344054;
+  text-align: left;
+  white-space: nowrap;
+}
+.table-action-dropdown-item:hover:not(:disabled),
+.table-action-dropdown-item:focus-visible {
+  background: #f2f4f7;
+  outline: none;
+}
+.table-action-dropdown-item:disabled {
+  opacity: 0.45;
+}
+</style>

@@ -1,5 +1,6 @@
 const {lockOpen} = require('./treatmentStages');
-const {isDocumentComplete,requiredForProcess} = require('./guideWorkflow');
+const {isDocumentComplete,requiredForTreatment} = require('./guideWorkflow');
+const {getSettings} = require('./treatmentSettings');
 const finals = ['AUTHORIZED','DENIED','SESSION_TOKEN','NOT_REQUIRED'];
 const transitions = {
   NOT_READY: [],
@@ -48,6 +49,11 @@ function validateAuthorizationDates(input, minimum) {
   if (authorization_date && expiration_date && expiration_date < authorization_date) fail('Validade não pode ser anterior à data da autorização.');
   return {authorization_date,expiration_date};
 }
+async function validateTreatmentAuthorizationDates(trx, processId, input, requestedAt) {
+  const { validate_authorization_date_order: enabled } = await getSettings(trx, true);
+  const minimum = enabled ? requestedAt || await authorizationDateLimit(trx, processId) : null;
+  return validateAuthorizationDates(input, minimum);
+}
 function validateInput(body) {
   if (!body || typeof body !== 'object' || !Object.hasOwn(transitions,body.status) || !Object.hasOwn(transitions,body.expected_status)) fail('Status de liberação inválido.');
   const quantity = body.authorized_sessions == null || body.authorized_sessions === '' ? null : Number(body.authorized_sessions);
@@ -84,20 +90,23 @@ async function changeStatus(trx,processId,actorId,body) {
   }
   if (target==='READY' || target==='IN_PROGRESS') {
     const docs=await trx('guide_process_documents').where({guide_process_id:processId}).whereNull('deleted_at');
-    if (!isDocumentComplete(docs,requiredForProcess(process))) fail('Complete as guias obrigatórias antes de encaminhar ou retornar para pendente.');
+    if (!isDocumentComplete(docs,await requiredForTreatment(trx,processId))) fail('Complete as guias obrigatórias antes de encaminhar ou retornar para pendente.');
   }
   if (target==='IN_PROGRESS') {
     const evaluation=await trx('physiotherapy_evaluations').where({guide_process_id:processId,status:'COMPLETED'}).first();
-    if (!process.patient_insurance_id || !process.requesting_doctor_id || !process.physiotherapist_id || !process.requested_sessions || (!evaluation && !process.continuation_of_id)) fail('Complete os dados obrigatórios e a avaliação antes de encaminhar ao convênio.');
+    if (!process.patient_insurance_id || !process.requesting_doctor_id || !process.physiotherapist_id || !process.requested_sessions || (!evaluation && !require('./guideContinuity').isContinuation(process))) fail('Complete os dados obrigatórios e a avaliação antes de encaminhar ao convênio.');
   }
-  const open=await trx('guide_process_pending_items').where({guide_process_id:processId,status:'OPEN'}).select('id');
+  const open=await trx('guide_process_pending_items').where({guide_process_id:processId,status:'OPEN'})
+    .modify(query => {
+      if (require('./guideContinuity').isContinuation(process)) query.where(q => q.whereNull('document_type').orWhereNot('document_type','CONSULTATION_GUIDE'));
+    }).select('id');
   if (open.length && !['IN_PROGRESS','READY','PENDING'].includes(target)) fail('Resolva as pendências do convênio antes de registrar uma decisão.');
   let authorizationId=null, itemId=null;
   if (target==='PENDING') {
     [itemId]=await trx('guide_process_pending_items').insert({guide_process_id:processId,description:input.notes.slice(0,255),notes:input.notes,created_by:actorId});
   }
   if (finals.includes(target)) {
-    validateAuthorizationDates(input,await authorizationDateLimit(trx,processId));
+    await validateTreatmentAuthorizationDates(trx,processId,input);
     if (!process.patient_insurance_id || !process.requested_sessions) fail('Informe o convênio e as sessões solicitadas antes de registrar a decisão.');
     if (target==='AUTHORIZED' && !(input.authorized_sessions > 0)) fail('Informe a quantidade de sessões autorizadas para liberar.');
     if (target!=='DENIED' && input.authorized_sessions != null && Number(process.performed_sessions || 0)>input.authorized_sessions) fail('Sessões realizadas não podem ultrapassar as autorizadas.');
@@ -110,4 +119,4 @@ async function changeStatus(trx,processId,actorId,body) {
   await trx('guide_process_history').insert({guide_process_id:processId,user_id:actorId,action:target==='IN_APPEAL'?'AUTHORIZATION_APPEALED':current===target?'AUTHORIZATION_UPDATED':'AUTHORIZATION_STATUS_CHANGED',field:'authorization_status',old_value:current,new_value:target,metadata:JSON.stringify({authorizationId,itemId,resolvedPendingIds:resolvedIds,notes:input.notes})});
   return {authorization_status:target,authorizationId,itemId};
 }
-module.exports={changeStatus,validateInput,transitions,finals,authorizationNumber,authorizationDateLimit,validateAuthorizationDates,authorizationQuery};
+module.exports={changeStatus,validateInput,transitions,finals,authorizationNumber,authorizationDateLimit,validateAuthorizationDates,validateTreatmentAuthorizationDates,authorizationQuery};

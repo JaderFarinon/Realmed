@@ -35,6 +35,9 @@ const {
     );
     await db('billing_collection_days').insert({branch_id:'migration-sentinel',service_date:'2026-01-01',requested_at:new Date(),status:'COMPLETE',last_success_at:new Date()});
     await require('../backend/migrations/20261020000007_billing_agenda_filters').up(db);
+    await db.schema.createTable('users',t=>t.increments('id').primary());
+    await require('../backend/migrations/20261117000001_whatsapp_automation').up(db);
+    await require('../backend/migrations/20261123000004_treatment_audit_schedule_capacity').up(db);
     const migrated=await db('billing_collection_days').where({branch_id:'migration-sentinel'}).first();
     assert.equal(migrated.status,'QUEUED');
     assert.ok(migrated.last_success_at,'metadata refresh preserves last successful snapshot');
@@ -123,14 +126,19 @@ const {
     try{await tick(db,options);assert.equal(reads,0,'another worker owns this branch')}finally{await admin.query('SELECT RELEASE_LOCK(?)',[lock])}
     await tick(db,options);assert.ok(reads>0);assert.equal((await db('billing_collection_days').where({branch_id:branchId,service_date:'2026-10-20'}).first()).status,'COMPLETE');assert.equal(state.running,false);
     await db('billing_collection_days').where({branch_id:branchId,service_date:date}).update({status:'RUNNING'});
+    await tick(db,options);assert.equal((await db('billing_collection_days').where({branch_id:branchId,service_date:'2026-10-21'}).first()).status,'COMPLETE','tomorrow is collected before historical backfill');
     await tick(db,options);assert.equal((await db('billing_collection_days').where({branch_id:branchId,service_date:date}).first()).status,'COMPLETE','interrupted job recovers under the lock');
     // A fresh installation has no oldest day yet: it must bootstrap a valid month range.
     await tick(db,{...options,branchId:'fresh-install',maxDays:1});
     assert.equal(state.lastError,null);
     const freshDays=await db('billing_collection_days').where({branch_id:'fresh-install'}).orderBy('service_date');
-    assert.equal(freshDays.length,20);
+    assert.equal(freshDays.length,21);
     assert.equal(String(freshDays[0].service_date instanceof Date?freshDays[0].service_date.toISOString().slice(0,10):freshDays[0].service_date),'2026-10-01');
-    assert.equal(freshDays.at(-1).status,'COMPLETE');
+    assert.equal(freshDays.find(day=>String(day.service_date instanceof Date?day.service_date.toISOString().slice(0,10):day.service_date)==='2026-10-20').status,'COMPLETE');
+    await tick(db,{...options,branchId:'fresh-install',maxDays:1});
+    const tomorrow=await db('billing_collection_days').where({branch_id:'fresh-install',service_date:'2026-10-21'}).first();assert.equal(tomorrow.status,'COMPLETE');
+    await db('billing_collection_days').where({branch_id:'fresh-install',service_date:'2026-10-21'}).update({last_success_at:new Date('2026-10-20T12:00:00Z')});
+    const readsBeforeFutureRefresh=reads;await tick(db,{...options,branchId:'fresh-install',maxDays:1});assert.ok(reads>readsBeforeFutureRefresh,'tomorrow refreshes after one hour');
     console.log(
       "PASS MySQL collection: migration, upsert/deduplication, failed logout preserves day, removed appointments, status refresh and branch isolation.",
     );
@@ -141,6 +149,6 @@ const {
     await admin.end();
   }
 })().catch((error) => {
-  console.error(error.code || error.message);
+  console.error({code:error.code,message:error.message});
   process.exitCode = 1;
 });
