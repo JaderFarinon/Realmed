@@ -1,3 +1,67 @@
+## Configuração para múltiplos repasses no mesmo mês — 02/12/2026
+
+Release `20261202-160700` sobre `20261202-160100`. **Configurações → Repasses** tem a caixa **Permitir gerar mais de um repasse no mesmo mês**, marcada por padrão e compartilhada pela V1 e pela V2. Ao desmarcar e salvar, novas gerações ficam limitadas a um fechamento por versão e mês. Repasses históricos continuam disponíveis para edição e recálculo. A V1 revalida a configuração ao gravar o fechamento. A migração `20261202000007_financial_transfer_month_policy` confirmou o padrão ativo e preservou os registros anteriores. Backup em `shared/backups/realmed-2026-12-02T19-06-34-136Z.sql`. Passaram os 344 testes do backend, a integração em MySQL descartável e o teste de navegador com dados fictícios pela URL pública. Índice HTTPS conferido e API saudável. Log em `shared/publication-20261202-160700.log`.
+
+## Vários repasses no mesmo mês e recálculo — 02/12/2026
+
+Release `20261202-160100` sobre `20261202-154800`. A V1 e a V2 permitem gerar outro fechamento após o aviso de mês repetido. A identificação aparece na lista, no detalhe, nas transferências e nos relatórios. **Editar repasse** recupera a seleção gravada e **Recalcular repasse** atualiza o mesmo registro com controle de revisão. Os ajustes nas linhas mantidas, as exclusões e as transferências manuais são preservados. A migração `20261202000006_multiple_financial_transfers` foi aplicada após backup em `shared/backups/realmed-2026-12-02T18-59-55-608Z.sql`. Os 344 testes do backend passaram. A integração com MySQL descartável cobriu gravação simultânea, duplicidade, recálculo, edição manual, transferência no mesmo mês e reutilização das linhas liberadas. A interface foi validada em três resoluções e pela URL pública com dados fictícios. API saudável e índice HTTPS conferido. Log em `shared/publication-20261202-160100.log`.
+
+## Catálogo de profissionais do Stenci no repasse V1 — 02/12/2026
+
+Release `20261202-154800` sobre `20261202-152000` com a atualização estática `20261202-153500`. A V1 consulta o catálogo ativo do Stenci ao abrir a geração e revalida o ID que o fluxo n8n usa no demonstrativo por conta. O fechamento aceita profissionais de todas as unidades disponíveis na organização Realmed, inclusive sem vínculo local. A migração `20261202000005_financial_transfer_v1_professionals` preservou as identidades e a leitura dos repasses já gravados. Backup anterior à migração em `shared/backups/realmed-2026-12-02T18-45-46-227Z.sql`. O pacote isolado foi conferido contra a versão anterior. Os 344 testes do backend passaram, além dos testes de persistência em MySQL descartável, captação simulada e exportação de PDF e Excel. Duas respostas capturadas do catálogo contabilizaram 13 profissionais ativos. A interface foi testada em três resoluções e pela URL pública com dados fictícios. Índice HTTPS conferido, API saudável e catálogo exige autenticação. Log em `shared/publication-20261202-154800.log`.
+
+## Moeda na regra fixa do repasse V1 — 02/12/2026
+
+Publicação estática `20261202-153500` sobre `20261202-152000`. O cálculo do atendimento exibe a regra de valor fixo com o padrão monetário brasileiro, inclusive quando o demonstrativo envia o símbolo depois do valor. O teste de navegador confere a exibição e a abertura do campo para edição em 1280, 1024 e 390 px. Índice e assets conferidos por HTTPS. API saudável no mesmo PID `28131`. Backup em `shared/repasses-currency-20261202-153500/original` e log em `shared/publication-20261202-153500.log`.
+
+## PDF de repasses em nova aba — 02/12/2026
+
+Publicação estática `20261202-153000` sobre `20261202-152000`. O ícone de PDF abre o visualizador nativo em uma nova aba na V1 e V2, com download de contingência se o navegador bloquear a aba. A requisição segue autenticada e o Excel continua baixando a planilha. Build e navegador validados em 1280, 1024 e 390 px com dados fictícios. Índice e assets conferidos por HTTPS. API saudável no mesmo PID `28131`. Backup em `shared/repasses-pdf-tab-20261202-153000/original` e log em `shared/publication-20261202-153000.log`.
+
+## Download de PDF no detalhe do repasse — 02/12/2026
+
+Release `20261202-152000` sobre `20261202-151000` com a atualização estática `20261202-151500`. A impressão é feita pelo PDF baixado. Na V1, o ícone de PDF baixa o relatório do profissional. Na V2, baixa o relatório mensal de todos os profissionais, com logo, totais, cobertura, pendências e ajustes.
+
+Publicação isolada em sete arquivos de origem, além do build. TypeScript, 344 testes de backend, integração MySQL descartável e navegador com dados fictícios passaram. A amostra de duas páginas do PDF mensal foi renderizada e conferida. Build publicado por HTTPS, API saudável e download anônimo protegido. Nenhuma migração pendente. Rollback de código `20261202-151000`. Log `shared/publication-20261202-152000.log`.
+
+## Ícones de exportação do repasse V1 — 02/12/2026
+
+Publicação estática `20261202-151500` sobre `20261202-151000`. Os downloads por profissional usam ícones de PDF e Excel no padrão da barra de ações, com títulos e nomes acessíveis. TypeScript e os dois downloads com dados fictícios passaram em 1280, 1024 e 390 px. Índice e arquivos publicados conferidos por HTTPS. API saudável no mesmo PID `26792`. Backup em `shared/repasses-icons-20261202-151500/original`. Log `shared/publication-20261202-151500.log`.
+
+## Edição no cálculo do atendimento — 02/12/2026
+
+Release `20261202-151000` sobre `20261202-142000`. Em V1 e V2, o cálculo do atendimento permite editar os campos financeiros e recalcula a linha no servidor. A janela, a lista, os totais e as próximas exportações refletem o valor salvo. A trilha mantém os valores originais e registra os campos alterados, seus valores antes e depois, o autor e a data.
+
+Publicação isolada em dez arquivos de origem, além do build. A migração aditiva `20261202000004_financial_transfer_calculation_history.js` foi aplicada após o backup `shared/backups/realmed-2026-12-02T18-10-07-368Z.sql`. TypeScript, 344 testes no servidor, integração com MySQL descartável, conferência de planilha e navegador com dados fictícios passaram. Listagem e histórico V1 conferidos em produção por consultas somente leitura. API saudável, histórico protegido e nenhuma migração pendente. Rollback de código `20261202-142000`. Log `shared/publication-20261202-151000.log`.
+
+## Detalhe compacto dos repasses V1 e V2 — 02/12/2026
+
+Release `20261202-142000` sobre `20261202-133000` com a atualização estática `20261202-140600`. O detalhe mostra quatro profissionais por página, seleção pela linha, edição do valor na célula por duplo clique, cálculo pelo duplo clique na linha e ícone de informação em valores com histórico. A caixa no cabeçalho seleciona os atendimentos da página atual. A ordenação usa toda a lista antes da paginação. Em telas estreitas, a rolagem lateral fica restrita à tabela e o valor permanece visível.
+
+Publicação isolada em sete arquivos de origem, além do build. TypeScript, 344 testes no servidor e integração com MySQL descartável passaram. Ordenação e histórico da V1 conferidos em produção por consulta somente leitura. Navegador testado em 1280, 1024 e 390 px com dados fictícios, incluindo seleção entre páginas, transferência, exclusão e impressão. Nenhuma migração pendente. API saudável e consulta anônima protegida. Rollback de código em `20261202-133000`. Log em `shared/publication-20261202-142000.log`.
+
+## Configuração de repasses no menu Configurações — 02/12/2026
+
+Publicação estática `20261202-140600` sobre `20261202-133000`. **Financeiro** mostra apenas **Repasses**. Os períodos por convênio continuam acessíveis em **Configurações → Repasses**. Build e TypeScript aprovados, com a navegação conferida por HTTPS em 1280 e 390 px com autenticação simulada. API saudável no mesmo PID `21306`. Backup do fonte e do índice em `shared/repasses-menu-20261202-140600/original`. Log `shared/publication-20261202-140600.log`.
+
+## Logo oficial da Realmed — 02/12/2026
+
+Release `20261202-133000` sobre `20261202-132000`. O PNG oficial é compartilhado entre as telas próprias da Realmed e a geração de relatórios. A marca aparece no acesso e no menu, no modo Fisioterapeuta, no aplicativo do paciente, no agendamento público e no convite da confraternização. Está também nas impressões de repasses, faturamento, estoque e análise crítica, nos PDFs de avaliação fisioterapêutica e pedidos de compra e nas exportações PDF e Excel da V1.
+
+Publicação isolada em 20 arquivos de origem, além do build. TypeScript e 344 testes de backend passaram. A cópia publicada do PNG foi conferida por SHA-256 e a amostra de repasse confirmou a imagem no PDF e nas cinco abas do Excel. API saudável e nenhuma migração pendente. Código anterior em `20261202-132000` para rollback. Log em `shared/publication-20261202-133000.log`.
+
+## Repasses mensais V1 e V2 — 02/12/2026
+
+Release `20261202-132000` sobre `20261202-123000`. **Financeiro → Repasses** abre na V1 durante a conferência do fluxo atual. A V1 usa o demonstrativo por conta do Stenci, a regra de acerto do n8n e o mapeamento verificado dos 74 planos de 27 convênios. A V2 mantém a apuração por atendimento. Cada versão salva um registro por mês, com profissionais e convênios escolhidos, períodos próprios por convênio, edição de valores com histórico, exclusão e transferência em lote entre meses da mesma versão e impressão. A V1 também exporta PDF e Excel de conferência por profissional.
+
+Publicação isolada em 29 arquivos de origem, além do build. As migrações aditivas `20261202000002_monthly_financial_transfers.js` e `20261202000003_version_financial_transfers.js` foram aplicadas após o backup `shared/backups/realmed-2026-12-02T16-12-38-617Z.sql`. O exportador V1 usa o ambiente Python isolado `shared/transfer-v1-runtime`. Passaram 344 testes de backend no servidor, testes locais de integração e de paridade com nove planilhas legadas, e testes de navegador em 1280 e 390 px na interface publicada com APIs simuladas. A API está saudável, ambas as versões retornam 401 sem autenticação e o índice e assets foram conferidos por SHA-256 via HTTPS. Somente `realmed-api` reiniciou (1 → 2), com 23 processos preservados. A primeira geração autenticada no Stenci fica para a conferência operacional. Rollback de código em `20261202-123000`. Log em `shared/publication-20261202-132000.log`.
+
+## Gestão de Agendas — 02/12/2026
+
+Release `20261202-123000` sobre `20261201-115310`. **Administração → Gestão de Agendas** centraliza as solicitações de ajuste dos fisioterapeutas. Administradores podem autorizar ou negar na tela e no sino. A negativa é auditada e aparece em **Minhas solicitações**.
+
+Publicação isolada em 12 arquivos de origem, com build e TypeScript sobre o frontend da release ativa. A migração aditiva `20261202000001_physio_schedule_request_rejections.js` foi aplicada após o backup `shared/backups/realmed-2026-12-02T15-23-35-322Z.sql`. Passaram 344 testes de backend no servidor, consulta da listagem em transação somente leitura e navegador sobre a interface publicada com APIs simuladas. Página e asset `ScheduleRequests-DtX3nJZ6.js` conferidos por HTTPS e SHA-256, API saudável e listagem anônima em 401. Só `realmed-api` reiniciou e os outros 23 processos foram preservados. Rollback de código em `20261201-115310`. Log em `shared/publication-20261202-123000.log`.
+
 ## Faltas consecutivas na Correção automática — 01/12/2026
 
 Release `20261201-115310`, após `20261201-115000`. Ao atingir o limite configurado de faltas consecutivas, todas as séries do paciente saem da aba **Correção automática**. O backend revalida o histórico do Stenci antes de preparar e antes de aplicar correções automáticas. A política invalida propostas preparadas com a regra anterior.

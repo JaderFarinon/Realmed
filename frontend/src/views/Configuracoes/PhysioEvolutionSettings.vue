@@ -3,6 +3,7 @@
     title="Modo fisioterapeuta"
     subtitle="Defina quando o fisioterapeuta pode abrir um atendimento e registrar a evolução."
   >
+    <ScopedParameterRules module="physio" :defaults="{ evolution_access_policy: savedPolicy }">
     <form class="panel access-settings" @submit.prevent="save">
       <label class="outside-hours-option" for="allow-evolution-outside-hours">
         <input
@@ -36,12 +37,14 @@
         </button>
       </div>
     </form>
+    </ScopedParameterRules>
   </PageShell>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, unref as unwrapNoticeValue } from 'vue'
 import PageShell from '@/components/PageShell.vue'
+import ScopedParameterRules from '@/components/ScopedParameterRules.vue'
 import api from '@/plugins/axios'
 import { useFeedback } from '@/composables/useNotifications'
 import type { PhysioEvolutionAccessPolicy } from '@/utils/physioAgenda'

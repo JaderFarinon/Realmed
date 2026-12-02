@@ -1,5 +1,6 @@
 <template>
   <PageShell title="Gestão de Tratamentos" subtitle="Regras para a liberação de guias">
+    <ScopedParameterRules module="treatments" :defaults="{ validate_authorization_date_order: saved?.validate_authorization_date_order ?? true }">
     <form class="panel grid max-w-3xl gap-4" @submit.prevent="save">
       <h2>Liberação de guias</h2>
       <label class="flex items-start gap-2 font-medium">
@@ -17,12 +18,14 @@
         </button>
       </div>
     </form>
+    </ScopedParameterRules>
   </PageShell>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import PageShell from '@/components/PageShell.vue'
+import ScopedParameterRules from '@/components/ScopedParameterRules.vue'
 import { notify } from '@/composables/useNotifications'
 import api from '@/plugins/axios'
 

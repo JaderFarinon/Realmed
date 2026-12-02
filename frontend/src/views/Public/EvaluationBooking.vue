@@ -1,6 +1,6 @@
 <template>
   <main class="booking-page">
-    <header class="booking-header"><span class="booking-brand">REALMED<span>Cuidado em movimento</span></span><span class="booking-unit">{{ selectedLocation?.name || 'Realmed' }}</span></header>
+    <header class="booking-header"><span class="booking-brand"><RealmedLogo /><span>Cuidado em movimento</span></span><span class="booking-unit">{{ selectedLocation?.name || 'Realmed' }}</span></header>
     <div class="booking-content">
       <div class="booking-intro"><span class="booking-eyebrow">AGENDAMENTO ONLINE</span><h1>Sua avaliação começa aqui.</h1><p>Este agendamento é para avaliação. As sessões de fisioterapia são agendadas na clínica após a avaliação.</p></div>
       <section ref="card" class="booking-card" aria-label="Agendar avaliação" :aria-busy="busy">
@@ -75,6 +75,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import axios from 'axios'
 import { notify } from '@/composables/useNotifications'

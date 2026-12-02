@@ -51,7 +51,8 @@ async function agenda(db, userId, professionalId, scheduleId) {
 }
 
 const output = row => ({ id: Number(row.id), scheduleName: row.schedule_name, professionalName: row.professional_name,
-  ...parseJson(row.details), status: row.status, approvedAt: row.approved_at, createdAt: row.created_at })
+  ...parseJson(row.details), status: row.status, approvedAt: row.approved_at, rejectedAt: row.rejected_at,
+  decidedBy: row.decided_by || null, createdAt: row.created_at })
 
 async function create(db, branchId, userId, professionalId, input) {
   if (!branchId) throw fail('A unidade da agenda ainda não está configurada.', 503, 'PHYSIO_SCHEDULE_REQUEST_BRANCH_REQUIRED')
@@ -85,6 +86,41 @@ async function mine(db, branchId, userId, professionalId) {
   return rows.map(output)
 }
 
+function listInput(input = {}) {
+  const page = input.page == null ? 1 : Number(input.page)
+  const pageSize = input.pageSize == null ? 10 : Number(input.pageSize)
+  const status = String(input.status || '').toUpperCase()
+  const search = typeof input.search === 'string' ? input.search.trim().slice(0, 120) : ''
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 5 || pageSize > 50)
+    throw invalid('Página de solicitações inválida.')
+  if (status && !['PENDING', 'APPROVED', 'APPROVED_MANUAL', 'REJECTED'].includes(status))
+    throw invalid('Situação de solicitação inválida.')
+  return { page, pageSize, status, search }
+}
+
+const adminListQuery = (db, branchId) => db('physio_schedule_requests as q')
+  .leftJoin('users as decision_user', function () {
+    this.on('decision_user.id', '=', db.raw('COALESCE(q.approved_by, q.rejected_by)'))
+  })
+  .leftJoin('people as decision_person', 'decision_person.id', 'decision_user.person_id')
+  .where('q.branch_id', branchId)
+
+async function list(db, branchId, input) {
+  const filters = listInput(input)
+  const apply = query => {
+    if (filters.status) query.where('q.status', filters.status)
+    if (filters.search) query.where(builder => builder.where('q.professional_name', 'like', `%${filters.search}%`)
+      .orWhere('q.schedule_name', 'like', `%${filters.search}%`))
+    return query
+  }
+  const rows = apply(adminListQuery(db, branchId))
+    .select('q.*', db.raw('COALESCE(decision_person.full_name, decision_user.username) as decided_by'))
+    .orderBy('q.id', 'desc').limit(filters.pageSize).offset((filters.page - 1) * filters.pageSize)
+  const count = apply(db('physio_schedule_requests as q').where('q.branch_id', branchId)).count({ total: 'q.id' }).first()
+  const [items, totalRow] = await Promise.all([rows, count])
+  return { items: items.map(output), pagination: { page: filters.page, pageSize: filters.pageSize, total: Number(totalRow.total) } }
+}
+
 async function find(db, branchId, id) {
   if (!Number.isSafeInteger(id) || id < 1) throw invalid('Solicitação inválida.')
   const row = await db('physio_schedule_requests').where({ id, branch_id: branchId }).first()
@@ -111,7 +147,15 @@ async function detail(db, branchId, id) {
     }
   }
   const plan = row.plan_id ? blocks.planOutput(await blocks.getPlan(db, row.plan_id, branchId)) : null
-  return { ...output(row), plan, approvalAvailable: Boolean(link), automaticBlock: Boolean(link && target(row, link, new Date())), warning }
+  let decidedBy = null
+  const decisionId = row.approved_by || row.rejected_by
+  if (decisionId) {
+    const user = await db('users as u').leftJoin('people as p', 'p.id', 'u.person_id').where('u.id', decisionId)
+      .first(db.raw('COALESCE(p.full_name, u.username) as name'))
+    decidedBy = user?.name || null
+  }
+  return { ...output({ ...row, decided_by: decidedBy }), plan, approvalAvailable: Boolean(link),
+    automaticBlock: Boolean(link && target(row, link, new Date())), warning }
 }
 
 async function requireAdmin(db, actorId, lock = false) {
@@ -159,4 +203,20 @@ async function approve(db, connector, writes, branchId, id, actorId, confirmed, 
   return warning ? { ...result, warning } : result
 }
 
-module.exports = { create, mine, detail, approve }
+async function reject(db, branchId, id, actorId, confirmed) {
+  if (confirmed !== true) throw invalid('Confirme a negativa do pedido.')
+  await requireAdmin(db, actorId)
+  await find(db, branchId, id)
+  await db.transaction(async trx => {
+    await requireAdmin(trx, actorId, true)
+    const request = await trx('physio_schedule_requests').where({ id, branch_id: branchId }).forUpdate().first()
+    if (request.status !== 'PENDING') return
+    await trx('physio_schedule_requests').where({ id, branch_id: branchId }).update({
+      status: 'REJECTED', rejected_at: trx.fn.now(), rejected_by: actorId,
+    })
+    await audit(trx, 'PHYSIO_SCHEDULE_REQUEST_REJECTED', 'physio_schedule_request', id, { actorId })
+  })
+  return detail(db, branchId, id)
+}
+
+module.exports = { create, mine, list, detail, approve, reject }

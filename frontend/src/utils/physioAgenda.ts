@@ -17,6 +17,7 @@ export interface PhysioAppointment {
 export interface PhysioSession {
   id: string; number: number; start_time: string; end_time: string; end_next_day?: boolean;
   end_estimated?: boolean; end_source?: string; schedule_id: string; schedule_name: string; items: PhysioAppointment[];
+  evolution_access_policy?: PhysioEvolutionAccessPolicy;
   start_minute?: number; end_minute?: number;
 }
 export type PhysioSessionAccess = 'current' | 'past' | 'future' | 'unavailable'

@@ -22,14 +22,14 @@ class StenciClient {
     if (missing.length) throw new StenciError(`Integração Stenci não configurada. Verifique: ${missing.join(', ')}.`, { code: 'STENCI_NOT_CONFIGURED', status: 503 })
   }
 
-  async request(path, { base = 'api', query = {}, method = 'GET', body, stage } = {}) {
+  async request(path, { base = 'api', query = {}, method = 'GET', body, stage, binaryLimit } = {}) {
     this.assertConfigured()
     const url = new URL(path, base === 'apiX' ? this.config.apiXBaseUrl : this.config.apiBaseUrl)
     Object.entries(query).forEach(([key, value]) => value != null && value !== '' && url.searchParams.set(key, String(value)))
     const timeout = stage === 'logout' ? this.config.timeoutMs : Math.min(this.config.timeoutMs, this.deadlineAt - Date.now())
     if(timeout<=0) throw new StenciError('Tempo limite da consulta temporária excedido.',{code:'STENCI_QUERY_TIMEOUT',status:504,stage})
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout)
-    const options = { method, signal: controller.signal, headers: {
+    const options = { method, signal: controller.signal, ...(binaryLimit ? { redirect: 'error' } : {}), headers: {
       Accept: 'application/json, text/plain, */*',
       Origin: this.config.origin,
       Referer: this.config.referer,
@@ -59,6 +59,22 @@ class StenciClient {
         throw new StenciError('Falha controlada na consulta ao Stenci.', { code, status: code === 'STENCI_INVALID_CREDENTIALS' ? 401 : 502, stage, upstreamStatus: response.status })
       }
       if (response.status === 204) return null
+      if (binaryLimit) {
+        if (Number(response.headers.get('content-length')) > binaryLimit) {
+          await response.body?.cancel()
+          throw new StenciError('Arquivo do Stenci acima do limite permitido.', { code: 'STENCI_FILE_TOO_LARGE', status: 502 })
+        }
+        const chunks = []
+        let bytes = 0
+        for await (const chunk of response.body || []) {
+          bytes += chunk.length
+          if (bytes > binaryLimit) {
+            throw new StenciError('Arquivo do Stenci acima do limite permitido.', { code: 'STENCI_FILE_TOO_LARGE', status: 502 })
+          }
+          chunks.push(Buffer.from(chunk))
+        }
+        return Buffer.concat(chunks, bytes)
+      }
       try {
         const data = await response.json()
         if (stage === 'auth' || stage === 'branch') this.captureAuthState(response, data, stage)

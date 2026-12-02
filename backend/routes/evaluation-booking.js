@@ -6,6 +6,7 @@ const { createBookingConnector } = require('../services/evaluationBookingStenci'
 const { getStenciConfig } = require('../../integrations/stenci/config');
 const writes = require('../services/whatsappAppointmentWrites');
 const { createFromEvaluation } = require('../services/evaluationTreatment');
+const parameterRules = require('../services/parameterRules');
 
 function createEvaluationBooking({ db, connector = createBookingConnector(), now = Date.now, branch = () => getStenciConfig().branchId, adminMiddleware } = {}) {
   const publicRouter = express.Router(), privateRouter = express.Router();
@@ -30,6 +31,36 @@ function createEvaluationBooking({ db, connector = createBookingConnector(), now
   }
   async function unchanged(settings) {
     if ((await config()).revision !== settings.revision) throw rules.fail('A disponibilidade foi atualizada pela clínica. Consulte novamente.', 409, 'BOOKING_CONFIG_CHANGED');
+  }
+  async function forDate(settings, options, placeId, date) {
+    rules.checkDate(date, settings, now());
+    const location = rules.scopeLocation(settings, options, placeId);
+    const configured = await parameterRules.list(db, 'evaluation', branch(), date);
+    if (!configured.length) return { scope: location, signature: '' };
+    const mapped = configured.some(rule => rule.professionalIds.length)
+      ? await db('physiotherapy_rotation_agendas').whereIn('schedule_id', location.scheduleIds)
+        .where({ place_id: location.placeId }).select('schedule_id', 'professional_id')
+      : [];
+    const owners = new Map(mapped.map(row => [row.schedule_id, row.professional_id]));
+    const applied = location.scheduleIds.map(id => {
+      const rule = parameterRules.resolve(configured, { on: date, placeId: location.placeId, professionalId: owners.get(id) });
+      const available = !rule || (rule.parameters.enabled && date <= rules.dateBounds({ horizonDays: rule.parameters.horizonDays }, now()).maxDate);
+      return { id, available, rule };
+    });
+    const scheduleIds = applied.filter(row => row.available).map(row => row.id);
+    if (!scheduleIds.length) throw rules.fail('O agendamento nesta unidade está indisponível para a data escolhida.', 409, 'BOOKING_DATE_OUTSIDE_POLICY');
+    const scope = { ...location, scheduleIds };
+    const availablePlans = new Set(rules.configuredInsurances(scope, options).map(plan => plan.key));
+    for (const field of ['insuranceKeys', 'cardRequiredKeys', 'expiryRequiredKeys']) {
+      scope[field] = scope[field].filter(key => availablePlans.has(key));
+    }
+    return { scope, signature: JSON.stringify(applied.map(({ id, available, rule }) => [id, available, rule?.id, rule?.revision])) };
+  }
+  async function stillApplies(settings, options, placeId, date, signature) {
+    await unchanged(settings);
+    if ((await forDate(settings, options, placeId, date)).signature !== signature) {
+      throw rules.fail('As regras de agendamento mudaram. Escolha o horário novamente.', 409, 'BOOKING_CONFIG_CHANGED');
+    }
   }
   function bookingBranch(settings) {
     const id = branch();
@@ -118,9 +149,10 @@ function createEvaluationBooking({ db, connector = createBookingConnector(), now
     // Date validation also runs after the upstream read, with a fresh server clock.
     const bounds = rules.dateBounds(settings, now());
     if (!rules.dateOnly(date) || date < bounds.minDate || date > bounds.maxDate) throw rules.fail('Escolha uma data dentro do período disponível.');
-    const scoped = rules.scopeLocation(settings,await connector.options(settings),item.details.placeId);
+    const options = await connector.options(settings);
+    const { scope: scoped, signature } = await forDate(settings, options, item.details.placeId, date);
     const data = await connector.availability(scoped, date);
-    await unchanged(settings);
+    await stillApplies(settings, options, item.details.placeId, date, signature);
     const slots = rules.makeGrid({ date, config: scoped, ...data, insuranceKey: item.details.insuranceKey, now: now() });
     return { date, placeId:scoped.placeId,unit:scoped.unit, slots, serverNow: new Date(now()).toISOString(), confirmationEnabled: canConfirm(settings) };
   }))));
@@ -130,12 +162,13 @@ function createEvaluationBooking({ db, connector = createBookingConnector(), now
     const settings = await active(), branchId = bookingBranch(settings);
     if (!branchId) throw rules.fail(rules.CONTRACT_MESSAGE, 503, 'BOOKING_WRITE_CONTRACT_PENDING');
     if (!item.details) throw rules.fail('Confira seus dados antes de escolher o horário.');
-    const scoped = rules.scopeLocation(settings, await connector.options(settings), item.details.placeId);
+    const options = await connector.options(settings), date = req.body?.date;
+    const { scope: scoped, signature } = await forDate(settings, options, item.details.placeId, date);
     if (!rules.clean(scoped.address)) throw rules.fail('O endereço da unidade precisa de conferência pela recepção.', 503, 'BOOKING_LOCATION_PENDING');
-    const quoted = await connector.quote(scoped, item.details, req.body?.date, req.body?.time);
-    await unchanged(settings);
+    const quoted = await connector.quote(scoped, item.details, date, req.body?.time);
+    await stillApplies(settings, options, item.details.placeId, date, signature);
     const token = crypto.randomBytes(32).toString('base64url'), expiresAt = now() + 180000;
-    item.quote = { token, expiresAt, revision: settings.revision, branchId, quoted, unit: scoped.unit, address: scoped.address };
+    item.quote = { token, expiresAt, revision: settings.revision, branchId, quoted, date, signature, unit: scoped.unit, address: scoped.address };
     return { token, expiresAt: new Date(expiresAt).toISOString(), startDate: quoted.target.startDate, unit: scoped.unit, address: scoped.address };
   }))));
   publicRouter.post('/confirm', rateLimit({ windowMs: 15 * 60000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false }), handle(async (req, res) => {
@@ -148,9 +181,10 @@ function createEvaluationBooking({ db, connector = createBookingConnector(), now
       const settings = await active(), branchId = bookingBranch(settings);
       if (!branchId) throw rules.fail(rules.CONTRACT_MESSAGE, 503, 'BOOKING_WRITE_CONTRACT_PENDING');
       if (quote.expiresAt <= now() || quote.branchId !== branchId || quote.revision !== settings.revision) throw rules.fail('O horário precisa ser revisado novamente. Consulte a agenda.', 409, 'BOOKING_QUOTE_EXPIRED');
-      const scoped = rules.scopeLocation(settings, await connector.options(settings), item.details.placeId);
+      const options = await connector.options(settings);
+      const { scope: scoped, signature } = await forDate(settings, options, item.details.placeId, quote.date);
       const target = quote.quoted.target;
-      if (!scoped.scheduleIds.includes(target.scheduleId)) throw rules.fail('A agenda mudou. Revise o horário.', 409, 'BOOKING_CONFIG_CHANGED');
+      if (signature !== quote.signature || !scoped.scheduleIds.includes(target.scheduleId)) throw rules.fail('A agenda mudou. Revise o horário.', 409, 'BOOKING_CONFIG_CHANGED');
       item.branch = branchId;
       item.operationKey = 'public-evaluation:' + crypto.randomUUID();
       try {
@@ -158,7 +192,7 @@ function createEvaluationBooking({ db, connector = createBookingConnector(), now
           db, branchId, operationKey: item.operationKey, kind: 'PUBLIC_EVALUATION_BOOKING',
           input: { startDate: target.startDate, scheduleId: target.scheduleId },
           targetKey: `${branchId}:${target.scheduleId}:${target.startDate}`,
-          executor: () => connector.book(scoped, item, quote.quoted, () => unchanged(settings)),
+          executor: () => connector.book(scoped, item, quote.quoted, () => stillApplies(settings, options, item.details.placeId, quote.date, signature)),
           onSuccess: (trx, booking) => createFromEvaluation(trx, { result: booking, branch: branchId, context: item, quoted: quote.quoted, channel: 'online' }),
         });
         return receipt(item, row);
@@ -194,9 +228,10 @@ function createEvaluationBooking({ db, connector = createBookingConnector(), now
     const bounds = rules.dateBounds(settings, now());
     if (!rules.dateOnly(date) || date < bounds.minDate || date > bounds.maxDate) throw rules.fail('Escolha uma data dentro do período disponível.');
     if (!settings.insuranceKeys.includes(insuranceKey)) throw rules.fail('Selecione um convênio e plano disponíveis para avaliação.');
-    const scoped = rules.scopeLocation(settings,await connector.options(settings),req.body?.placeId);
+    const options = await connector.options(settings), placeId = req.body?.placeId;
+    const { scope: scoped, signature } = await forDate(settings, options, placeId, date);
     const data = await connector.availability(scoped, date);
-    await unchanged(settings);
+    await stillApplies(settings, options, placeId, date, signature);
     res.json({ date, placeId:scoped.placeId,unit:scoped.unit, slots: rules.makeGrid({ date, config: scoped, ...data, insuranceKey, now: now() }), serverNow: new Date(now()).toISOString(), confirmationEnabled: canConfirm(settings) });
   }));
   privateRouter.put('/config', handle(async (req, res) => {

@@ -136,3 +136,55 @@ test('local account rejects incorrect password and disabled users without Stenci
   }
   assert.equal(stenciCalls, 0)
 })
+
+test('password attempt limit isolates users on the same network and logs only fingerprints', async () => {
+  const entries = []
+  const logger = {
+    info() {},
+    error() {},
+    warn: (...values) => entries.push(values),
+  }
+  const invalidCredentials = Object.assign(new Error('invalid'), {
+    code: 'STENCI_INVALID_CREDENTIALS',
+    stage: 'auth',
+    upstreamStatus: 401,
+  })
+  const router = createAuthRouter({
+    db: { query: async () => [[]] },
+    jwtSecret: process.env.JWT_SECRET,
+    logger,
+    configFactory: () => ({}),
+    serviceFactory: () => ({
+      authenticateUser: async () => { throw invalidCredentials },
+      logout: async () => {},
+    }),
+  })
+
+  await withServer(router, async (base) => {
+    const login = (username, password = 'sensitive-test-password') => fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    })
+    for (let attempt = 0; attempt < 10; attempt += 1)
+      assert.equal((await login('first.user')).status, 401)
+
+    assert.equal((await login('second.user')).status, 401)
+    const limited = await login('first.user')
+    assert.equal(limited.status, 429)
+    assert.match(limited.headers.get('retry-after'), /^\d+$/)
+    assert.deepEqual(await limited.json(), {
+      error: 'Muitas tentativas de login. Aguarde 15 minutos e tente novamente.',
+    })
+  })
+
+  assert.equal(entries.length, 1)
+  assert.equal(entries[0][1].event, 'LOGIN_RATE_LIMITED')
+  assert.equal(entries[0][1].limit, 10)
+  assert.equal(entries[0][1].used, 11)
+  assert.equal(entries[0][1].path, '/api/auth/login')
+  assert.match(entries[0][1].identityFingerprint, /^[a-f0-9]{16}$/)
+  assert.match(entries[0][1].networkFingerprint, /^[a-f0-9]{16}$/)
+  const output = JSON.stringify(entries)
+  assert.doesNotMatch(output, /first\.user|second\.user|sensitive-test-password/)
+})

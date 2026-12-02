@@ -6,9 +6,9 @@
       class="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 shadow-sm dark:border-gray-800 dark:bg-gray-900"
     >
       <div class="mb-8 text-center">
-        <img src="/images/logo/logo-icon.svg" class="mx-auto h-14 w-14" alt="Realmed" />
-        <h1 class="mt-4 text-2xl font-bold dark:text-white">REALMED</h1>
-        <p class="mt-1 text-sm text-gray-500">Entre com sua conta Stenci ou Realmed.</p>
+        <RealmedLogo class="mx-auto !w-52 rounded-lg dark:bg-white" />
+        <h1 class="sr-only">Acesso ao Realmed</h1>
+        <p class="mt-3 text-sm text-gray-500">Entre com sua conta Stenci ou Realmed.</p>
       </div>
       <form class="space-y-5" @submit.prevent="submit">
         <label class="block text-sm font-medium dark:text-gray-200"
@@ -42,6 +42,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import { unref as unwrapNoticeValue } from 'vue'
 import { useFeedback } from '@/composables/useNotifications'
 import FieldLabel from '@/components/FieldLabel.vue'

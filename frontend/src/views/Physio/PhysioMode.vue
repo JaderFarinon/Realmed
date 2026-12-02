@@ -3,7 +3,10 @@
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:px-8">
       <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
         <div class="min-w-0">
-          <p class="text-xs font-semibold uppercase tracking-[.18em] text-blue-700">REALMED · {{ isPreview ? 'Visualização administrativa' : 'Atendimento' }}</p>
+          <div class="flex items-center gap-2">
+            <RealmedLogo class="!w-24 shrink-0" />
+            <span class="text-xs font-semibold text-blue-700">{{ isPreview ? 'Visualização administrativa' : 'Atendimento' }}</span>
+          </div>
           <h1 class="truncate text-lg font-semibold sm:text-xl">{{ profile?.professionalName || 'Modo Fisioterapeuta' }}</h1>
         </div>
         <div class="flex items-center gap-2">
@@ -145,6 +148,7 @@
 </template>
 
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import { unref as unwrapNoticeValue } from 'vue'
 import { useFeedback } from '@/composables/useNotifications'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
@@ -175,7 +179,13 @@ const sessions = ref<PhysioSession[]>([])
 const evolutionPolicy = ref<PhysioEvolutionAccessPolicy>(defaultEvolutionAccessPolicy)
 const expandedSessions = ref(new Set<string>())
 const clock = usePhysioClock(() => { if(profile.value) void loadAgenda() })
-const agendaSessions = computed(() => sessions.value.map(session=>{const access=sessionAccess(session,date.value,clock.now.value),canOpen=profile.value?.adminPreview === true || canAccessEvolution(sessions.value,session,date.value,clock.now.value,evolutionPolicy.value);return{...session,access,canOpen,accessLabel:profile.value?.adminPreview===true?'Visualização administrativa':evolutionAccessLabel(access,canOpen,evolutionPolicy.value)}}))
+const agendaSessions = computed(() => sessions.value.map(session => {
+  const policy = session.evolution_access_policy || evolutionPolicy.value
+  const access = sessionAccess(session, date.value, clock.now.value)
+  const canOpen = profile.value?.adminPreview === true || canAccessEvolution(sessions.value, session, date.value, clock.now.value, policy)
+  return { ...session, access, canOpen, accessLabel: profile.value?.adminPreview === true
+    ? 'Visualização administrativa' : evolutionAccessLabel(access, canOpen, policy) }
+}))
 const date = ref(typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : localDate())
 let agendaRequest = 0
 let agendaAbort: AbortController | undefined

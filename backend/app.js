@@ -62,6 +62,7 @@ function createApp() {
   app.use('/api/treatment-audit', require('./routes/treatment-audit').createTreatmentAuditRouter(require('./routes/guide-center').knex))
   app.use('/api/reception-audit', require('./routes/reception-audit').createReceptionAuditRouter(require('./routes/guide-center').knex))
   app.use('/api', require('./routes/financial-transfers').createFinancialTransfersRouter(require('./routes/guide-center').knex))
+  app.use('/api', require('./routes/parameter-rules').createParameterRulesRouter(require('./routes/guide-center').knex))
   app.use('/api/physio', require('./routes/physiotherapist-mode'))
   app.use('/api/supplier', require('./routes/supplier-purchase-orders').createSupplierPurchaseOrdersRouter(require('./routes/guide-center').knex))
   app.use('/api/patient-preview', require('./routes/patient-preview').createPatientPreviewRouter(require('./routes/guide-center').knex))

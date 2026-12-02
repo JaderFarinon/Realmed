@@ -1,6 +1,7 @@
 <template>
   <ListTableFrame
     :page-size="size"
+    :fallback-page-size="initialPageSize"
     @update:page-size="autoSize"
     :row-height="rowHeight"
     :measure-rows="measureRows"
@@ -13,11 +14,11 @@
     <template v-if="$slots.filters" #filters><slot name="filters" /></template>
     <template #actions
       ><TableActionToolbar
-        v-if="actions.length || selectable"
+        v-if="actions.length || (selectable && showSelectionLabel)"
         :actions="safeActions"
         :busy="loading"
         :selection-label="
-          selected
+          !showSelectionLabel ? '' : selected
             ? `Selecionado: ${String(selected[selectionKey] ?? selected[rowKey])}`
             : selectable
               ? 'Selecione uma linha para usar as ações'
@@ -33,9 +34,15 @@
             :key="column.key"
             :style="column.width ? { width: column.width } : undefined"
             :title="column.label"
+            :aria-sort="column.sortable && sort?.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined"
             scope="col"
           >
-            <FieldLabel :required="column.required">{{ column.label }}</FieldLabel>
+            <slot :name="`header-${column.key}`">
+              <button v-if="column.sortable" type="button" class="list-sort-heading" @click="sortBy(column.key)">
+                {{ column.label }}<span aria-hidden="true">{{ sort?.key === column.key ? (sort.direction === 'asc' ? '↑' : '↓') : '↕' }}</span>
+              </button>
+              <FieldLabel v-else :required="column.required">{{ column.label }}</FieldLabel>
+            </slot>
           </th>
         </tr>
       </thead>
@@ -43,12 +50,12 @@
         <tr
           v-for="item in rows"
           :key="item[rowKey]"
-          :tabindex="selectable ? 0 : undefined"
+          :tabindex="selectable || openRows ? 0 : undefined"
           :aria-selected="selectable ? selected?.[rowKey] === item[rowKey] : undefined"
           :class="rowClass?.(item)"
           @click="select(item, $event)"
           @dblclick="doubleClick(item, $event)"
-          @keydown.enter="selectByKeyboard(item, $event)"
+          @keydown.enter="openRows ? doubleClick(item, $event) : selectByKeyboard(item, $event)"
           @keydown.space="selectByKeyboard(item, $event)"
         >
           <td
@@ -94,8 +101,10 @@ export interface ListColumn {
   label: string
   width?: string
   required?: boolean
+  sortable?: boolean
   format?: (value: any, item: any) => unknown
 }
+export type ListSort = { key: string; direction: 'asc' | 'desc' }
 const props = withDefaults(
   defineProps<{
     items: any[]
@@ -111,6 +120,11 @@ const props = withDefaults(
     measureRows?: boolean
     layoutKey?: string
     selectable?: boolean
+    openRows?: boolean
+    showSelectionLabel?: boolean
+    fixedPageSize?: number
+    initialPageSize?: number
+    sort?: ListSort
     serverTotal?: number
     page?: number
     allRows?: boolean
@@ -125,6 +139,8 @@ const props = withDefaults(
     rowHeight: 48,
     measureRows: true,
     selectable: true,
+    showSelectionLabel: true,
+    initialPageSize: 10,
     emptyText: 'Nenhum registro encontrado para os filtros aplicados.',
   },
 )
@@ -133,8 +149,9 @@ const emit = defineEmits<{
   'update:selected': [item: any]
   'update:page': [page: number]
   'update:pageSize': [size: number]
+  'update:sort': [sort: ListSort]
 }>()
-const size = ref(10),
+const size = ref(props.fixedPageSize ?? props.initialPageSize),
   localPage = ref(1)
 const currentPage = computed(() => props.page ?? localPage.value)
 const rows = computed(() =>
@@ -162,14 +179,18 @@ function selectByKeyboard(item: any, event: KeyboardEvent) {
   event.preventDefault()
   select(item, event)
 }
-function doubleClick(item: any, event: MouseEvent) {
+function doubleClick(item: any, event: Event) {
   if (
-    !props.selectable ||
+    (!props.selectable && !props.openRows) ||
     props.loading ||
     (event.target as Element).closest('a,button,input,select,textarea')
   )
     return
+  if (event.type === 'keydown') event.preventDefault()
   emit('row-dblclick', item)
+}
+function sortBy(key: string) {
+  emit('update:sort', { key, direction: props.sort?.key === key && props.sort.direction === 'asc' ? 'desc' : 'asc' })
 }
 function changePage(page: number) {
   emit('update:selected', null)
@@ -177,7 +198,7 @@ function changePage(page: number) {
   emit('update:page', page)
 }
 function autoSize(value: number) {
-  if (!props.pageSizeOptions?.length) size.value = value
+  if (!props.fixedPageSize && !props.pageSizeOptions?.length) size.value = value
 }
 function chooseSize(value: number) {
   if (!props.pageSizeOptions?.includes(value)) return
@@ -211,3 +232,15 @@ watch(
   },
 )
 </script>
+
+<style scoped>
+.list-sort-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  text-align: left;
+  cursor: pointer;
+}
+.list-sort-heading span { color: #526079; }
+.list-sort-heading:focus-visible { outline: 2px solid #465fff; outline-offset: 3px; }
+</style>

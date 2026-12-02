@@ -1,5 +1,6 @@
 const { fail, parseJson, audit } = require('./whatsappAutomation')
 const { localToday, dateText, daysBetween } = require('./billingAgendaCollection')
+const parameterRules = require('./parameterRules')
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T12:00:00Z')) && new Date(value + 'T12:00:00Z').toISOString().slice(0, 10) === value
 const shift = (date, days) => new Date(Date.parse(date + 'T12:00:00Z') + days * 86400000).toISOString().slice(0, 10)
 const integer = (value, min, max, name) => {
@@ -126,11 +127,15 @@ async function cancelFuture(db, connector, writes, branchId, caseToken, operatio
 async function conversionCandidates(db, branchId, input = {}) {
   const configuration = await settings(db, branchId)
   if ('waitingDays' in input || 'lookbackDays' in input) throw fail('O prazo deve ser alterado nas Configurações da Realmed.', 422, 'CONVERSION_SETTINGS_ONLY')
-  const date = input.date || localToday(), waitingDays = configuration.conversionWaitingDays, lookbackDays = configuration.conversionLookbackDays
+  const date = input.date || localToday(), waitingDays = configuration.conversionWaitingDays
   const { page, pageSize } = pageInput(input)
   if (!validDate(date) || date > localToday()) throw fail('Data de referência inválida.')
-  if (!configuration.conversionEnabled) return { enabled: false, settingsRevision: configuration.revision, items: [], pagination: { page, pageSize, total: 0 } }
-  const from = shift(date, -lookbackDays), cutoff = shift(date, -waitingDays)
+  const configured = await parameterRules.list(db, 'whatsapp', branchId, date)
+  const enabled = configured.filter(rule => rule.parameters.conversionEnabled)
+  if (!configuration.conversionEnabled && !enabled.length) return { enabled: false, settingsRevision: configuration.revision, items: [], pagination: { page, pageSize, total: 0 } }
+  const lookbackDays = Math.max(configuration.conversionEnabled ? configuration.conversionLookbackDays : 0,
+    ...enabled.map(rule => rule.parameters.conversionLookbackDays))
+  const from = shift(date, -lookbackDays)
   const [coverage, rows] = await Promise.all([
     db('billing_collection_days').where({ branch_id: branchId }).whereBetween('service_date', [from, date]),
     db('billing_stenci_appointments as a').leftJoin('patients as p', function () { this.on('p.external_id', '=', 'a.patient_external_id').andOnVal('p.external_source', 'STENCI') }).where({ 'a.branch_id': branchId }).where('a.service_date', '>=', from).select('a.*', 'p.phone').orderBy('a.service_date').orderBy('a.start_at'),
@@ -139,8 +144,34 @@ async function conversionCandidates(db, branchId, input = {}) {
   if (missingDates.length) throw fail('Histórico incompleto para afirmar que o tratamento não começou.', 409, 'CONVERSION_COVERAGE_INCOMPLETE')
   const evaluations = new Map()
   for (const row of rows) if (row.is_evaluation && row.status === 'finished' && dateText(row.service_date) <= date) evaluations.set(row.patient_external_id, row)
-  const eligible = [...evaluations.values()].filter(e => dateText(e.service_date) <= cutoff && !rows.some(x => x.patient_external_id === e.patient_external_id && !x.is_evaluation && (x.is_session || x.is_physiotherapy) && ['finished', 'in_attendance', 'waiting', 'scheduled', 'confirmed'].includes(x.status) && String(x.start_at) > String(e.start_at)))
-  return { enabled: true, settingsRevision: configuration.revision, date, from, waitingDays, lookbackDays, rule: 'FINISHED_EVALUATION_WITHOUT_SUBSEQUENT_ACTIVE_OR_FINISHED_SESSION', coverage: { complete: true, missingDates: [] }, items: eligible.slice((page - 1) * pageSize, page * pageSize).map(e => ({ patientId: e.patient_external_id, patientName: e.patient_name, phone: e.phone || null, evaluationAppointmentId: e.external_id, evaluationDate: dateText(e.service_date), scheduleId: e.schedule_id, scheduleName: e.schedule_name })), pagination: { page, pageSize, total: eligible.length } }
+  const agendaIds = [...new Set([...evaluations.values()].map(row => row.schedule_id).filter(Boolean))]
+  const owners = configured.some(rule => rule.professionalIds.length) && agendaIds.length
+    ? await db('physiotherapy_rotation_agendas').whereIn('schedule_id', agendaIds).select('schedule_id', 'professional_id', 'place_id')
+    : []
+  const ownerByAgenda = new Map(owners.map(owner => [owner.schedule_id, owner]))
+  const latest = new Map()
+  for (const row of rows) {
+    if (row.is_evaluation || !(row.is_session || row.is_physiotherapy) ||
+        !['finished', 'in_attendance', 'waiting', 'scheduled', 'confirmed'].includes(row.status)) continue
+    const time = String(row.start_at)
+    if (time > (latest.get(row.patient_external_id) || '')) latest.set(row.patient_external_id, time)
+  }
+  const eligible = []
+  for (const evaluation of evaluations.values()) {
+    const placeId = appointmentLocation(evaluation, []).location?.placeId
+    const owner = ownerByAgenda.get(evaluation.schedule_id)
+    const professionalId = owner && owner.place_id === placeId ? owner.professional_id : null
+    const rule = parameterRules.resolve(configured, { on: date, placeId, professionalId })
+    const effective = rule?.parameters || configuration
+    const evaluationDate = dateText(evaluation.service_date)
+    if (!effective.conversionEnabled || evaluationDate < shift(date, -effective.conversionLookbackDays) ||
+        evaluationDate > shift(date, -effective.conversionWaitingDays) ||
+        (latest.get(evaluation.patient_external_id) || '') > String(evaluation.start_at)) continue
+    eligible.push({ patientId: evaluation.patient_external_id, patientName: evaluation.patient_name, phone: evaluation.phone || null,
+      evaluationAppointmentId: evaluation.external_id, evaluationDate, scheduleId: evaluation.schedule_id, scheduleName: evaluation.schedule_name,
+      ...(rule ? { parameterRuleId: rule.id, waitingDays: effective.conversionWaitingDays } : {}) })
+  }
+  return { enabled: true, settingsRevision: configuration.revision, date, from, waitingDays, lookbackDays, rule: 'FINISHED_EVALUATION_WITHOUT_SUBSEQUENT_ACTIVE_OR_FINISHED_SESSION', coverage: { complete: true, missingDates: [] }, items: eligible.slice((page - 1) * pageSize, page * pageSize), pagination: { page, pageSize, total: eligible.length } }
 }
 async function campaigns(db, branchId, input = {}, now = new Date()) {
   const { page, pageSize } = pageInput(input)

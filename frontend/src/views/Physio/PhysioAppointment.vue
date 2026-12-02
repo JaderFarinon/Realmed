@@ -1,7 +1,7 @@
 <template>
   <main class="physio-appointment">
     <PhysioPreviewBanner v-if="isPreview" />
-    <div class="appointment-brand"><span>REALMED <b>· Atendimento</b></span><span>{{ data ? simpleDate(data.date) : 'Agenda do fisioterapeuta' }}</span></div>
+    <div class="appointment-brand"><span class="flex items-center gap-2"><RealmedLogo class="!w-24 shrink-0" /><b>Atendimento</b></span><span>{{ data ? simpleDate(data.date) : 'Agenda do fisioterapeuta' }}</span></div>
     <div v-if="loading" class="appointment-empty" role="status">Carregando atendimento…</div>
     <div v-else-if="!data" class="appointment-empty"><h1>Atendimento indisponível</h1><p>{{ loadError || 'Confira a data e o vínculo com a agenda ou tente carregar novamente.' }}</p><button type="button" class="btn-secondary" @click="load">Tentar novamente</button></div>
     <div v-else-if="!inCurrentSession" class="appointment-empty" role="status"><h1>Atendimento fora da janela permitida</h1><p>Este atendimento não está disponível conforme a restrição de evolução configurada. Consulte a agenda.</p><p v-if="hasDrafts">Os rascunhos permanecem na memória desta tela.</p><button type="button" class="btn-secondary" @click="load">Conferir acesso</button></div>
@@ -48,6 +48,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue'
 import {useRoute,onBeforeRouteLeave,onBeforeRouteUpdate} from 'vue-router'
 import { usePhysioAccess } from '@/composables/usePhysioAccess'

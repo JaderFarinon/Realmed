@@ -25,8 +25,14 @@ function createNotificationsRouter(db, {config=getStenciConfig, connector=create
     try{res.json(await action(config().branchId,Number(req.params.id),req))}
     catch(error){if(!error.status)return next(error);res.status(error.status).json({error:error.message,code:error.code})}
   }
+  router.get('/schedule-requests',async(req,res,next)=>{
+    res.set('Cache-Control','no-store')
+    try{res.json(await requests.list(db,config().branchId,req.query))}
+    catch(error){if(!error.status)return next(error);res.status(error.status).json({error:error.message,code:error.code})}
+  })
   router.get('/schedule-requests/:id',handleRequest((branch,id)=>requests.detail(db,branch,id)))
   router.post('/schedule-requests/:id/approve',handleRequest((branch,id,req)=>requests.approve(db,connector,writes,branch,id,req.user.id,req.body?.confirmed)))
+  router.post('/schedule-requests/:id/reject',handleRequest((branch,id,req)=>requests.reject(db,branch,id,req.user.id,req.body?.confirmed)))
   router.post('/:id/read',async(req,res,next)=>{
     try{
       const id=Number(req.params.id);

@@ -45,6 +45,12 @@ class StenciService {
   async billingRead(options) {
     return require("./billingRead").billingRead(this.client, options);
   }
+  async financialTransferV1(options) {
+    return require('./financialTransferV1').financialTransferV1(this.client, options)
+  }
+  async listFinancialTransferV1Professionals() {
+    return require('./financialTransferV1').listFinancialTransferV1Professionals(this.client)
+  }
   async appointmentAuditRead(options) {
     return require("./billingRead").appointmentAuditRead(this.client, options);
   }

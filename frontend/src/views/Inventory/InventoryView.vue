@@ -1,6 +1,6 @@
 <template>
   <PageShell :title="String(route.meta.title)" :subtitle="subtitle" list>
-    
+    <RealmedLogo class="inventory-print-logo" />
     <DataList
       v-model:selected="selected"
       :items="filteredRows"
@@ -373,6 +373,7 @@
   </PageShell>
 </template>
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import { unref as unwrapNoticeValue } from 'vue'
 import { useFeedback } from '@/composables/useNotifications'
 import FieldLabel from '@/components/FieldLabel.vue'
@@ -1137,7 +1138,9 @@ button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+.realmed-logo.inventory-print-logo { display: none; }
 @media print {
+  .realmed-logo.inventory-print-logo { display: block; }
   :deep(aside),
   :deep(header.flex.h-16) {
     display: none;

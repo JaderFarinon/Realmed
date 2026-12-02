@@ -10,14 +10,17 @@
       <div class="mb-8 flex items-center justify-between gap-2">
         <RouterLink
           to="/inicio"
-          class="flex items-center gap-3 text-base font-semibold text-gray-900 dark:text-white"
+          class="block rounded-md dark:bg-white"
         >
-          <img src="/images/logo/logo-icon.svg" class="h-8 w-8" alt="Realmed" /> REALMED
+          <RealmedLogo />
         </RouterLink>
       </div>
       <nav class="space-y-2">
         <RouterLink v-if="isSupplier" to="/fornecedor/pedidos" class="menu-link">Pedidos</RouterLink>
         <template v-else>
+        <MenuGroup id="administration" label="Administração" :active="route.path.startsWith('/administracao/')">
+          <RouterLink to="/administracao/gestao-de-agendas" class="menu-link sub">Gestão de Agendas</RouterLink>
+        </MenuGroup>
         <MenuGroup id="events" label="Eventos" :active="route.path === '/eventos'">
           <RouterLink to="/eventos" class="menu-link sub">Gestão de eventos</RouterLink>
         </MenuGroup>
@@ -129,6 +132,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthUser } from '@/composables/useAuthUser'

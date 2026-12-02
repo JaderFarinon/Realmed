@@ -1,5 +1,6 @@
 <template>
   <PageShell title="Agendamento online de avaliações" subtitle="Unidades Realmed · configuração privada">
+    <ScopedParameterRules module="evaluation" :defaults="{ enabled: form.enabled, horizonDays: form.horizonDays }">
     <section class="panel booking-settings">
       <div class="settings-note"><strong>{{ confirmationEnabled ? 'Confirmação de agendamento disponível' : 'Confirmação de agendamento indisponível' }}</strong><p>A página usa as agendas, os convênios e os endereços das unidades configuradas abaixo.</p><a href="/agendar-avaliacao" target="_blank" rel="noopener">Abrir página pública ↗</a></div>
       <p v-if="loading">Carregando configuração…</p>
@@ -37,11 +38,13 @@
       </details>
       <div v-if="!loading && !loaded"><p>Não foi possível carregar a configuração.</p><button class="btn btn-outline" @click="load">Tentar novamente</button></div>
     </section>
+    </ScopedParameterRules>
   </PageShell>
 </template>
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import PageShell from '@/components/PageShell.vue'
+import ScopedParameterRules from '@/components/ScopedParameterRules.vue'
 import api from '@/plugins/axios'
 import { notify } from '@/composables/useNotifications'
 type Options = { schedules: { id: string; name: string; placeId: string; placeName: string }[]; services: { id: string; name: string; scheduleIds: string[]; insuranceIds: string[] }[]; insurances: { key: string; insuranceId: string; insuranceName: string; planName: string; scheduleIds: string[] }[] }

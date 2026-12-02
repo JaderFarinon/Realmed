@@ -1,4 +1,5 @@
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib')
+const { embedRealmedLogo } = require('./realmedBrand')
 
 const A4 = [595.28, 841.89]
 const margin = 42
@@ -47,6 +48,7 @@ async function generatePurchaseOrderPdf({ order, items, generatedAt = new Date()
   if (!Array.isArray(items) || !items.length) throw new Error('Pedido de compra sem itens.')
 
   const pdf = await PDFDocument.create()
+  const logo = await embedRealmedLogo(pdf)
   const regular = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
   const dark = rgb(0.12, 0.18, 0.27)
@@ -76,7 +78,7 @@ async function generatePurchaseOrderPdf({ order, items, generatedAt = new Date()
   const newPage = continuation => {
     page = pdf.addPage(A4)
     page.drawRectangle({ x: 0, y: A4[1] - 11, width: A4[0], height: 11, color: accent })
-    page.drawText('REALMED', { x: margin, y: A4[1] - 42, size: 10, font: bold, color: accent })
+    page.drawImage(logo, { x: margin - 5, y: A4[1] - 49, ...logo.scaleToFit(110, 33) })
     page.drawText(`PEDIDO DE COMPRA #${order.id}`, { x: margin, y: A4[1] - 70, size: 18, font: bold, color: dark })
     if (continuation) page.drawText('Continuação', { x: A4[0] - margin - 70, y: A4[1] - 68, size: 8, font: regular, color: muted })
     y = A4[1] - 96

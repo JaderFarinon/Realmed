@@ -297,11 +297,13 @@
   </PageShell>
   <Teleport to="body"
     ><div v-if="printing" class="indicator-print-document">
+      <RealmedLogo />
       <h1>{{ presentation.title }}</h1>
       <AnalysisSlide v-for="(s, i) in presentation.slides" :key="i" :slide="s" /></div
   ></Teleport>
 </template>
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import PageShell from '@/components/PageShell.vue'
@@ -549,6 +551,7 @@ async function print() {
   printing.value = true
   document.body.classList.add('printing-indicators')
   await nextTick()
+  await document.querySelector<HTMLImageElement>('.indicator-print-document .realmed-logo')?.decode().catch(() => {})
   window.print()
   document.body.classList.remove('printing-indicators')
   printing.value = false

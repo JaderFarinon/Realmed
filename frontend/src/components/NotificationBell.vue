@@ -19,6 +19,9 @@
           {{ planLabels[request.plan.status] || 'Planejamento criado' }} · {{ request.plan.resolvedTotal }} de {{ request.plan.impactedTotal }} casos resolvidos.
         </p>
         <p v-else-if="request.status === 'APPROVED_MANUAL'" class="rounded-lg bg-blue-50 p-3" role="status">Pedido autorizado para execução manual.</p>
+        <p v-else-if="request.status === 'REJECTED'" class="rounded-lg bg-red-50 p-3 text-red-800" role="status">
+          Solicitação negada<span v-if="request.decidedBy"> por {{ request.decidedBy }}</span><span v-if="request.rejectedAt"> em {{ dateTime(request.rejectedAt) }}</span>.
+        </p>
         <p v-if="request.warning" class="text-amber-800" role="status">{{ request.warning }}</p>
       </div>
       <p v-else-if="loadingRequest" role="status">Carregando solicitação…</p>
@@ -34,10 +37,11 @@
         </li>
       </ol>
       <template #footer>
-        <button v-if="request" type="button" class="btn-secondary" :disabled="approving" @click="request = null">Ver notificações</button>
+        <button v-if="request" type="button" class="btn-secondary" :disabled="Boolean(deciding)" @click="request = null">Ver notificações</button>
         <button v-else-if="!loadingRequest && hasMore" type="button" class="btn-secondary" :disabled="loading" @click="loadMore">Mais notificações</button>
-        <button type="button" class="btn-secondary" :disabled="approving" @click="close">Fechar</button>
-        <button v-if="request?.status === 'PENDING' && request.approvalAvailable" type="button" class="btn-primary" :disabled="approving" @click="approveRequest">{{ approving ? 'Autorizando…' : 'Autorizar ajuste' }}</button>
+        <button type="button" class="btn-secondary" :disabled="Boolean(deciding)" @click="close">Fechar</button>
+        <button v-if="request?.status === 'PENDING'" type="button" class="btn-secondary text-red-700" :disabled="Boolean(deciding)" @click="rejectRequest">{{ deciding === 'reject' ? 'Negando…' : 'Negar ajuste' }}</button>
+        <button v-if="request?.status === 'PENDING' && request.approvalAvailable" type="button" class="btn-primary" :disabled="Boolean(deciding)" @click="approveRequest">{{ deciding === 'approve' ? 'Autorizando…' : 'Autorizar ajuste' }}</button>
         <RouterLink v-if="request?.plan" :to="{ path: '/atendimento-whatsapp', query: { tab: 'blocks' } }" class="btn-primary" @click="close">Abrir bloqueios de agenda</RouterLink>
       </template>
     </ListDetailDialog>
@@ -53,14 +57,14 @@ import ListDetailDialog from '@/components/ListDetailDialog.vue'
 import {physioDate} from '@/utils/physioAgenda'
 type Item={id:number;title:string;message:string;created_at:string;read_at:string|null;schedule_request_id?:number|null}
 type Period={start:string;end:string;nextDay:boolean}
-type ScheduleRequest={id:number;professionalName:string;scheduleName:string;kind:string;action:string;date:string;days:number[];current:Period|null;requested:Period|null;reason:string;status:string;approvalAvailable:boolean;automaticBlock:boolean;warning?:string;plan?:{status:string;resolvedTotal:number;impactedTotal:number}|null}
+type ScheduleRequest={id:number;professionalName:string;scheduleName:string;kind:string;action:string;date:string;days:number[];current:Period|null;requested:Period|null;reason:string;status:string;approvalAvailable:boolean;automaticBlock:boolean;approvedAt?:string|null;rejectedAt?:string|null;decidedBy?:string|null;warning?:string;plan?:{status:string;resolvedTotal:number;impactedTotal:number}|null}
 const actions:Record<string,string>={alterar:'Alterar horário',adicionar:'Adicionar horário',bloquear:'Bloquear horário'}
 const weekdays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']
 const planLabels:Record<string,string>={AWAITING_PATIENTS:'Aguardando resolução dos pacientes',READY_TO_BLOCK:'Pronto para bloquear',BLOCKED:'Bloqueio confirmado no Stenci',RELEASED:'Bloqueio removido'}
 const period=(value:Period)=>`${value.start} – ${value.end}${value.nextDay?' (+1 dia)':''}`
 const {authUser}=useAuthUser(),isAdmin=computed(()=>['admin','masteradmin'].includes(authUser.value?.role||''))
 const trigger=ref<HTMLButtonElement>(),show=ref(false),loading=ref(false),items=ref<Item[]>([]),unread=ref(0),hasMore=ref(false),marking=ref<number|null>(null)
-const request=ref<ScheduleRequest|null>(null),loadingRequest=ref(false),approving=ref(false)
+const request=ref<ScheduleRequest|null>(null),loadingRequest=ref(false),deciding=ref<''|'approve'|'reject'>('')
 let requestGeneration=0
 let latest:number|null=null,disposed=false,timer:ReturnType<typeof setInterval>|undefined,generation=0
 const dateTime=(value:string)=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})
@@ -88,7 +92,7 @@ async function markRead(item:Item){
   finally{marking.value=null}
 }
 function close(){
-  if(approving.value)return
+  if(deciding.value)return
   requestGeneration++
   loadingRequest.value=false
   request.value=null
@@ -108,15 +112,30 @@ async function openRequest(item:Item){
   }finally{if(version===requestGeneration)loadingRequest.value=false}
 }
 async function approveRequest(){
-  if(request.value?.status!=='PENDING'||!request.value.approvalAvailable||approving.value)return
+  if(request.value?.status!=='PENDING'||!request.value.approvalAvailable||deciding.value)return
   const version=requestGeneration
-  approving.value=true
+  deciding.value='approve'
   try{
     const {data}=await api.post<ScheduleRequest>(`/notifications/schedule-requests/${request.value.id}/approve`,{confirmed:true},{timeout:120000})
     if(version===requestGeneration)request.value=data
   }catch(error:any){
     if(version===requestGeneration)notify(error.response?.data?.error||'Não foi possível confirmar a autorização.','error')
-  }finally{approving.value=false}
+  }finally{deciding.value=''}
+}
+async function rejectRequest(){
+  if(request.value?.status!=='PENDING'||deciding.value)return
+  const version=requestGeneration
+  deciding.value='reject'
+  try{
+    const {data}=await api.post<ScheduleRequest>(`/notifications/schedule-requests/${request.value.id}/reject`,{confirmed:true})
+    if(version===requestGeneration){
+      request.value=data
+      if(data.status==='REJECTED') notify('Solicitação de ajuste negada.','success')
+      else notify('A solicitação já tem uma decisão registrada.','info')
+    }
+  }catch(error:any){
+    if(version===requestGeneration)notify(error.response?.data?.error||'Não foi possível negar a solicitação.','error')
+  }finally{deciding.value=''}
 }
 function check(){if(!document.hidden&&!show.value)void refresh()}
 watch(()=>authUser.value?.id,()=>{generation++;requestGeneration++;request.value=null;loadingRequest.value=false;latest=null;items.value=[];unread.value=0;show.value=false;void refresh()},{immediate:true})

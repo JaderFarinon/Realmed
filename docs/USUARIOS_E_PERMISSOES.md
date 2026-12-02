@@ -1,5 +1,9 @@
 # Usuários e permissões
 
+## Isolamento e diagnóstico do limite de login — 02/12/2026
+
+O login por senha permite dez falhas em quinze minutos por combinação de usuário normalizado e origem de rede. Pessoas distintas na mesma clínica não compartilham o bloqueio. Para a mesma conta API, o formulário de `/docs/` e `POST /api/auth/login` continuam compartilhando a cota; acertos não a consomem. Ao atingir o limite, o backend registra `LOGIN_RATE_LIMITED` com identificadores irreversíveis e temporários da conta e da rede, caminho, quantidade, reinício da janela e número de saltos encaminhados. O log nunca inclui login, IP, senha ou corpo da requisição.
+
 ## Conta do tipo API — 26/11/2026
 
 O mesmo usuário API ativo pode entrar na central `/docs/`, em formulário próprio, para ler guias e baixar materiais. A sessão de documentação tem uma hora e usa cookie protegido, separado do JWT de API. Bloqueio, mudança de tipo/perfil ou troca da senha interrompe essa sessão na próxima consulta. Ler documentação não concede endpoints nem acesso a telas internas. O limite de tentativas é compartilhado com o login da API. Materiais-fonte em `backend/integration-docs`, fora dos arquivos públicos. Ver PORTAL_DOCUMENTACAO.md.

@@ -11,6 +11,8 @@
         :class="{
           'is-danger': action.variant === 'danger',
           'is-primary': action.variant === 'primary',
+          'is-file-pdf': action.icon === 'filePdf',
+          'is-file-excel': action.icon === 'fileExcel',
         }"
         :title="action.title || action.label"
         :aria-label="action.label"
@@ -140,9 +142,13 @@ const icons: Record<string, string> = {
   close: 'm6 6 12 12M6 18 18 6',
   search: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 6 6',
   file: 'M5 3h9l5 5v13H5V3Zm9 0v6h5M8 13h8M8 17h8',
+  filePdf: 'M5 3h9l5 5v13H5V3Zm9 0v6h5M8 17c2-1 4-4 4-7 0 3 2 5 5 5-3 0-7 0-9 2Z',
+  fileExcel: 'M5 3h9l5 5v13H5V3Zm9 0v6h5M9 12l6 6m0-6-6 6',
 }
 </script>
 <style scoped>
+.table-action-button.is-file-pdf svg { color: #b42318; }
+.table-action-button.is-file-excel svg { color: #067647; }
 .table-action-menu {
   position: relative;
   flex: none;

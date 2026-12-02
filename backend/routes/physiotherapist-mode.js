@@ -15,7 +15,8 @@ const { createFacialLoginAttempts } = require('../services/facialLoginAttempts')
 const { createPhysioSession, serializePhysioStenci } = require('../services/physioStenciSession')
 const { memberships } = require('../services/billingAgendaFilters')
 const { groupSessions, serverNow } = require('../services/physioAgenda')
-const { getConfig: getEvolutionAccessConfig, updateConfig: updateEvolutionAccessConfig, canAccessEvolution } = require('../services/physioEvolutionAccess')
+const { getConfig: getEvolutionAccessConfig, updateConfig: updateEvolutionAccessConfig, forAppointment: scopedEvolutionConfig, canAccessEvolution } = require('../services/physioEvolutionAccess')
+const parameterRules = require('../services/parameterRules')
 const { createClinicalService, canOpenAppointment, lockedAppointment } = require('../services/physioClinical')
 const scheduleRequests = require('../services/physioScheduleRequests')
 const clinicalService = createClinicalService({db:knex,sessionStore:stenciSessionStore})
@@ -116,7 +117,7 @@ router.use(auth, async (req,res,next)=>{
       .first('u.id','u.username','u.role','u.status','u.auth_provider','u.person_id','p.full_name','p.email','p.avatar_url','l.professional_id','pr.full_name as professional_name','b.user_id as face_enrolled')
     if(!user)return res.status(403).json({error:'Seu usuário não possui um fisioterapeuta ativo vinculado.',code:'PHYSIO_ACCESS_UNAVAILABLE'})
     req.physiotherapist=user
-    req.physioSchedules=await knex('physiotherapy_rotation_agendas').where({professional_id:user.professional_id}).select('schedule_id','schedule_name')
+    req.physioSchedules=await knex('physiotherapy_rotation_agendas').where({professional_id:user.professional_id}).select('schedule_id','schedule_name','place_id')
     res.set('Cache-Control','no-store')
     next()
   } catch(error){next(error)}
@@ -203,7 +204,15 @@ appRouter.post('/session',async(req,res)=>{
 appRouter.get('/agenda',async(req,res)=>{
   const date=String(req.query.date||'')
   if(!validDate(date))return res.status(400).json({error:'Informe uma data válida.'})
-  try{const [agenda,accessConfig]=await Promise.all([calendar(req,date),getEvolutionAccessConfig(knex)]);res.json({...agenda,date,evolution_access_policy:accessConfig.evolution_access_policy,server_time:new Date(serverNow()).toISOString()})}
+  try{
+    const now=serverNow(),on=parameterRules.today(now),branchId=getStenciConfig().branchId
+    const [agenda,accessConfig,configured]=await Promise.all([calendar(req,date),getEvolutionAccessConfig(knex),parameterRules.list(knex,'physio',branchId,on)])
+    const professionals=req.physiotherapist.professional_id
+    const places=new Map(req.physioSchedules.map(schedule=>[schedule.schedule_id,schedule.place_id]))
+    const sessions=agenda.sessions.map(session=>({ ...session, evolution_access_policy: parameterRules.resolve(configured,
+      {on,professionalId:professionals,placeId:places.get(session.schedule_id)})?.parameters.evolution_access_policy || accessConfig.evolution_access_policy }))
+    res.json({...agenda,sessions,date,evolution_access_policy:accessConfig.evolution_access_policy,server_time:new Date(serverNow()).toISOString()})
+  }
   catch(error){physioError(res,error,'Não foi possível carregar a agenda do Stenci.')}
 })
 appRouter.get('/agenda/:appointmentId',async(req,res)=>{
@@ -212,14 +221,17 @@ appRouter.get('/agenda/:appointmentId',async(req,res)=>{
   try{
     const agenda=await calendar(req,date),appointment=agenda.items.find(item=>item.id===id)
     if(!appointment)return res.status(404).json({error:'Este agendamento não está disponível nas suas agendas para esta data.'})
-    const session=agenda.sessions.find(group=>group.items.some(item=>item.id===id)),accessConfig=await getEvolutionAccessConfig(knex)
+    const session=agenda.sessions.find(group=>group.items.some(item=>item.id===id))
+    const scope={branchId:getStenciConfig().branchId,professionalId:req.physiotherapist.professional_id,
+      placeId:req.physioSchedules.find(schedule=>schedule.schedule_id===appointment.schedule_id)?.place_id}
+    const accessConfig=await scopedEvolutionConfig(knex,{...scope,now:serverNow()})
     const outsideSession=()=>res.status(409).json({code:'PHYSIO_OUTSIDE_SESSION',error:'Este atendimento está fora da janela de evolução configurada. Consulte a agenda.'})
     if(!req.physioAdminPreview && !canAccessEvolution({sessions:agenda.sessions,target:session,date,now:serverNow(),policy:accessConfig.evolution_access_policy}))return outsideSession()
     if(!req.physioAdminPreview && !canOpenAppointment(appointment.status))
       return res.status(409).json({code:'PHYSIO_APPOINTMENT_STATUS_LOCKED',error:lockedAppointment})
     const visits=await ownLedger(req).where({patient_external_id:appointment.patient_id}).select('external_id','service_date','start_at','schedule_id','schedule_name','schedule_memberships','status').orderBy('service_date','desc').orderBy('start_at','desc').limit(21)
     const now=serverNow()
-    const currentAccessConfig=await getEvolutionAccessConfig(knex)
+    const currentAccessConfig=await scopedEvolutionConfig(knex,{...scope,now})
     if(!req.physioAdminPreview && !canAccessEvolution({sessions:agenda.sessions,target:session,date,now,policy:currentAccessConfig.evolution_access_policy}))return outsideSession()
     await req.revalidatePhysioPreview?.()
     res.json({adminPreview:Boolean(req.physioAdminPreview),appointment,session:session?{...session,items:undefined}:null,access_sessions:agenda.sessions.map(group=>({...group,items:undefined})),date,evolution_access_policy:currentAccessConfig.evolution_access_policy,server_time:new Date(now).toISOString(),

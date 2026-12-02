@@ -45,13 +45,52 @@ function createAuthRouter({
 } = {}) {
   const router = express.Router()
 
+  // Keep the password-attempt budget shared between the API and docs login for
+  // the same account, without making every user behind one clinic IP share it.
+  // The in-memory fingerprints are salted per process and never expose the
+  // submitted username or the client address in diagnostics.
+  const loginFingerprintSalt = crypto.randomBytes(32)
+  const loginFingerprint = (kind, value) => crypto
+    .createHmac('sha256', loginFingerprintSalt)
+    .update(`${kind}\0${value}`)
+    .digest('hex')
+  const normalizedLoginIdentity = (req) => {
+    const value = typeof req.body?.username === 'string' ? req.body.username : ''
+    return value.trim().normalize('NFKC').toLowerCase() || '(missing)'
+  }
+  const loginNetwork = (req) => typeof req.ip === 'string' && req.ip ? req.ip : '(unknown)'
+  const loginAttemptKey = (req) => loginFingerprint(
+    'attempt',
+    `${loginNetwork(req)}\0${normalizedLoginIdentity(req)}`,
+  )
+  const logLimitedLogin = (req) => {
+    const write = typeof logger.warn === 'function' ? logger.warn.bind(logger) : logger.info.bind(logger)
+    const forwarded = typeof req.get('x-forwarded-for') === 'string'
+      ? req.get('x-forwarded-for').split(',').filter(Boolean).length
+      : 0
+    write('[REALMED AUTH] limite de tentativas atingido', {
+      event: 'LOGIN_RATE_LIMITED',
+      identityFingerprint: loginFingerprint('identity', normalizedLoginIdentity(req)).slice(0, 16),
+      networkFingerprint: loginFingerprint('network', loginNetwork(req)).slice(0, 16),
+      path: req.originalUrl?.split('?')[0] || req.path,
+      forwardedHops: forwarded,
+      limit: req.rateLimit?.limit,
+      used: req.rateLimit?.used,
+      resetAt: req.rateLimit?.resetTime instanceof Date ? req.rateLimit.resetTime.toISOString() : undefined,
+    })
+  }
+
   const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 10,
     skipSuccessfulRequests: true,
+    keyGenerator: (request) => loginAttemptKey(request),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    message: { error: 'Muitas tentativas de login. Aguarde 15 minutos e tente novamente.' },
+    handler: (req, res) => {
+      logLimitedLogin(req)
+      return res.status(429).json({ error: 'Muitas tentativas de login. Aguarde 15 minutos e tente novamente.' })
+    },
   })
   // Reused by the docs form, so it does not open a second password-attempt budget.
   router.loginLimiter = loginLimiter

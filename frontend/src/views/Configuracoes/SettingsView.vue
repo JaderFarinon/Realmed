@@ -20,7 +20,7 @@
         <h2>Gestão de Tratamentos</h2><p class="mt-2 text-gray-500">Configurar a validação de datas na liberação de guias.</p>
       </RouterLink>
       <RouterLink to="/configuracoes/repasses" class="panel block hover:border-brand-300 focus-visible:outline-brand-500">
-        <h2>Repasses</h2><p class="mt-2 text-gray-500">Definir a origem do repasse aos fisioterapeutas.</p>
+        <h2>Repasses</h2><p class="mt-2 text-gray-500">Configurar os períodos de referência por convênio.</p>
       </RouterLink>
     </nav>
   </PageShell>

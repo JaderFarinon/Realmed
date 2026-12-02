@@ -1,6 +1,7 @@
 const {lockOpen} = require('./treatmentStages');
 const {isDocumentComplete,requiredForTreatment} = require('./guideWorkflow');
 const {getSettings} = require('./treatmentSettings');
+const parameterRules = require('./parameterRules');
 const finals = ['AUTHORIZED','DENIED','SESSION_TOKEN','NOT_REQUIRED'];
 const transitions = {
   NOT_READY: [],
@@ -50,7 +51,20 @@ function validateAuthorizationDates(input, minimum) {
   return {authorization_date,expiration_date};
 }
 async function validateTreatmentAuthorizationDates(trx, processId, input, requestedAt) {
-  const { validate_authorization_date_order: enabled } = await getSettings(trx, true);
+  const standard = await getSettings(trx, true);
+  const on = parameterRules.today();
+  const configured = await parameterRules.list(trx, 'treatments', parameterRules.branchId(), on);
+  let enabled = standard.validate_authorization_date_order;
+  if (configured.length) {
+    const context = await trx('guide_processes as g')
+      .leftJoin('physiotherapy_rotation_assignments as a', function () {
+        this.on('a.guide_process_id', '=', 'g.id').andOn('a.professional_id', '=', 'g.physiotherapist_id');
+      })
+      .leftJoin('physiotherapy_rotation_agendas as s', function () {
+        this.on('s.schedule_id', '=', 'a.schedule_id').andOn('s.professional_id', '=', 'a.professional_id');
+      }).where('g.id', processId).first('g.physiotherapist_id as professionalId', 's.place_id as placeId');
+    enabled = parameterRules.resolve(configured, { ...context, on })?.parameters.validate_authorization_date_order ?? enabled;
+  }
   const minimum = enabled ? requestedAt || await authorizationDateLimit(trx, processId) : null;
   return validateAuthorizationDates(input, minimum);
 }

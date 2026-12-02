@@ -12,7 +12,7 @@ async function main(){
     const envPath=path.join(temp,'.env');fs.writeFileSync(envPath,Object.entries(settings).map(([k,v])=>k+'='+JSON.stringify(String(v))).join('\n'),{mode:0o600});process.env.DOTENV_CONFIG_PATH=envPath;
     pool=require(path.join(root,'backend/db'));db=dep('knex')({client:'mysql2',connection:{...connection,database:name}});
     for(const file of ['001_create_people.js','002_create_users.js','20250520000031_create_user_permissions.js','20260916000001_add_stenci_users.js','20260915000002_create_guide_center.js','20261014000001_create_inventory.js','20261020000006_billing_agenda_collection.js','20261020000007_billing_agenda_filters.js','20261028000001_physiotherapy_rotation.js','20261029000001_physiotherapist_face_access.js','20261106000001_add_local_authentication.js','20261111000001_system_notifications.js','20261116000001_physio_admin_preview_audit.js','20261123000005_physio_evolution_access_policy.js'])await require(path.join(root,'backend/migrations',file)).up(db);
-    for(const file of ['20260916000002_add_stenci_treatment_catalog_ids.js','20261117000001_whatsapp_automation.js','20261124000002_whatsapp_schedule_block_plans.js','20261130000001_physio_schedule_requests.js'])await require(path.join(root,'backend/migrations',file)).up(db);
+    for(const file of ['20260916000002_add_stenci_treatment_catalog_ids.js','20261117000001_whatsapp_automation.js','20261124000002_whatsapp_schedule_block_plans.js','20261130000001_physio_schedule_requests.js','20261202000001_physio_schedule_request_rejections.js'])await require(path.join(root,'backend/migrations',file)).up(db);
     // This minimal fixture also needs the account fields used by the shared auth guard.
     await db.schema.alterTable('users', t=>{t.string('account_type',20).notNullable().defaultTo('STAFF');t.integer('supplier_id').unsigned().nullable()});
     const [person]=await db('people').insert({full_name:'Admin fictício A'}),[actor]=await db('users').insert({username:'admin-a',person_id:person,role:'admin',status:'active'});
@@ -98,6 +98,16 @@ async function main(){
     const manual=await sendRequest({...requested,kind:'definitivo',days:[1,3],requestKey:crypto.randomUUID()});
     const manualApproval=await call('POST',`/notifications/schedule-requests/${manual.id}/approve`,{confirmed:true});
     assert.equal(manualApproval.status,'APPROVED_MANUAL');assert.equal(manualApproval.plan,null);assert.equal(periodReads,previousReads);
+    const rejected=await sendRequest({...requested,kind:'definitivo',days:[2,4],requestKey:crypto.randomUUID()});
+    const rejectPath=`/notifications/schedule-requests/${rejected.id}/reject`;
+    await call('POST',rejectPath,{},undefined,422);await call('POST',rejectPath,{confirmed:true},login.token,403);
+    const rejectedResults=await Promise.all([call('POST',rejectPath,{confirmed:true}),call('POST',rejectPath,{confirmed:true},adminToken(actorB))]);
+    assert.equal(rejectedResults[0].status,'REJECTED');assert.equal(rejectedResults[1].status,'REJECTED');assert.ok(rejectedResults[0].rejectedAt);assert.equal(rejectedResults[0].plan,null);
+    assert.equal((await call('POST',`/notifications/schedule-requests/${rejected.id}/approve`,{confirmed:true})).status,'REJECTED');
+    const rejectedList=await call('GET','/notifications/schedule-requests?status=REJECTED&search=Fisio&page=1&pageSize=5');
+    assert.equal(rejectedList.pagination.total,1);assert.deepEqual(rejectedList.items.map(item=>item.id),[rejected.id]);assert.ok(['Admin fictício A','Admin fictício B'].includes(rejectedList.items[0].decidedBy));
+    await call('GET','/notifications/schedule-requests?status=INVALID&pageSize=5',undefined,undefined,422);
+    assert.equal(Number((await db('whatsapp_automation_audit').where({event_type:'PHYSIO_SCHEDULE_REQUEST_REJECTED',entity_id:String(rejected.id)}).count({n:'*'}).first()).n),1);
     const overlap=await sendRequest({...requested,currentStart:'14:00',requestKey:crypto.randomUUID()});
     await call('POST',`/notifications/schedule-requests/${overlap.id}/approve`,{confirmed:true},undefined,409);
     assert.equal((await call('GET',`/notifications/schedule-requests/${overlap.id}`)).status,'PENDING');
@@ -107,7 +117,7 @@ async function main(){
     assert.equal((await call('POST',emptyPath,{confirmed:true})).plan.status,'BLOCKED');
     assert.equal((await call('POST',emptyPath,{confirmed:true})).plan.status,'BLOCKED');
     assert.equal(blockWrites,1);
-    console.log('PASS schedule requests: linked scope, idempotent receipt, admin bell, approval, occupied block queue, overlap, and manual classification.');
+    console.log('PASS schedule requests: linked scope, idempotent receipt, admin bell, management list, approval/rejection audit, occupied block queue, overlap, and manual classification.');
     assert.equal((await call('GET','/physio/me',undefined,login.token)).needsSession,true);
     const access=await call('POST','/physio/session',{},login.token);let token=access.token;
     await call('GET','/physio/config/evolution-access',undefined,token,403);

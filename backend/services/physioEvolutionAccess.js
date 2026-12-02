@@ -1,4 +1,5 @@
 const { sessionAccess } = require('./physioAgenda')
+const parameterRules = require('./parameterRules')
 
 const POLICIES = Object.freeze({
   CURRENT_SESSION: 'CURRENT_SESSION',
@@ -64,6 +65,13 @@ async function getConfig(db) {
   }
 }
 
+async function forAppointment(db, { branchId, professionalId, placeId, now }) {
+  const on = parameterRules.today(now)
+  const [base, configured] = await Promise.all([getConfig(db), parameterRules.list(db, 'physio', branchId, on)])
+  const rule = parameterRules.resolve(configured, { on, professionalId: Number(professionalId), placeId })
+  return rule ? { ...base, ...rule.parameters } : base
+}
+
 async function updateConfig(db, input, actorId) {
   const policy = normalizePolicy(input?.evolution_access_policy, true)
   const expectedRevision = Number(input?.revision)
@@ -84,4 +92,4 @@ async function updateConfig(db, input, actorId) {
   })
 }
 
-module.exports = { POLICIES, DEFAULT_POLICY, normalizePolicy, localDate, canAccessEvolution, getConfig, updateConfig }
+module.exports = { POLICIES, DEFAULT_POLICY, normalizePolicy, localDate, canAccessEvolution, getConfig, updateConfig, forAppointment }

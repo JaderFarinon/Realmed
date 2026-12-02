@@ -1,7 +1,7 @@
 <template>
   <main class="physio-access">
     <header class="access-header">
-      <div class="access-brand"><strong>REALMED</strong><span class="brand-divider" /><span class="access-label">Fisioterapeuta</span></div>
+      <div class="access-brand"><RealmedLogo class="!w-28 rounded-md bg-white" /><span class="brand-divider" /><span class="access-label">Fisioterapeuta</span></div>
       <RouterLink to="/login?redirect=/modo-fisio" class="system-login">Entrar com senha <span aria-hidden="true">↗</span></RouterLink>
     </header>
     <section class="access-station" :class="{ 'is-live': cameraOpen, 'is-success': phase === 'success' }" aria-label="Acesso por reconhecimento facial">
@@ -49,6 +49,7 @@
 </template>
 
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import api from '@/plugins/axios'
@@ -290,7 +291,6 @@ onBeforeUnmount(() => {
 .physio-access { --access-accent: #79e1cb; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(190px, 1fr) auto; gap: clamp(12px, 2.2vh, 24px); height: 100vh; height: 100dvh; min-height: 360px; padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); color: #f5f8ff; background: radial-gradient(ellipse at 50% 10%, #203b4b 0, #10212f 45%, #0a1623 100%); }
 .access-header, .access-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; max-width: 1120px; margin-inline: auto; }
 .access-brand { display: flex; align-items: center; gap: 10px; }
-.access-brand strong { font-size: 18px; letter-spacing: .055em; }
 .brand-divider { height: 20px; width: 1px; margin-inline: 4px; background: #ffffff26; }
 .access-label { color: #c3d5e2; font-size: 13px; }
 .system-login { display: inline-flex; align-items: center; gap: 16px; min-height: 44px; padding: 8px 12px; border-radius: 10px; color: #d9e7f0; font-size: 13px; }

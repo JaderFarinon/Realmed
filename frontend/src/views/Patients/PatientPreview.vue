@@ -1,7 +1,7 @@
 <template>
   <main class="patient-preview-page">
     <section class="patient-phone" aria-label="Área do paciente">
-      <header class="patient-brand"><span>REALMED<small>Meu cuidado</small></span><span class="patient-avatar" aria-hidden="true">{{ initials }}</span></header>
+      <header class="patient-brand"><span><RealmedLogo class="!w-28" /><small>Meu cuidado</small></span><span class="patient-avatar" aria-hidden="true">{{ initials }}</span></header>
       <div class="patient-app-actions"><button type="button" :disabled="loading" @click="load()">{{ loading ? 'Atualizando…' : 'Atualizar' }}</button><button type="button" @click="saveOnPhone">Salvar no celular</button></div>
       <div v-if="loading" class="patient-empty" role="status">Carregando seu tratamento…</div>
       <div v-else-if="error" class="patient-empty" role="alert"><h1>Não foi possível abrir esta consulta</h1><p>{{ error }}</p><button type="button" @click="load()">Tentar novamente</button></div>
@@ -44,6 +44,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'

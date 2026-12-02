@@ -37,9 +37,10 @@ async function execute(job, operations) {
   if (!credentials) throw credentialsRequired();
   try {
     const configured = configFactory();
+    const legacy = operations.some(operation => operation.name === 'financialTransferV1')
     const config = {
       ...configured,
-      timeoutMs: Math.min(Number(configured.timeoutMs) || 10000, 10000),
+      timeoutMs: legacy ? 60000 : Math.min(Number(configured.timeoutMs) || 10000, 10000),
     };
     const service = serviceFactory
       ? serviceFactory(config)
@@ -48,7 +49,7 @@ async function execute(job, operations) {
             config,
             deadlineAt:
               Date.now() +
-              (operations.some((op) => op.name === "rotationRead")
+              (legacy ? 900000 : operations.some((op) => op.name === "rotationRead")
                 ? 120000
                 : 35000),
           }),
@@ -83,6 +84,8 @@ async function execute(job, operations) {
                   ? await service.billingRead(operation)
                   : operation.name === 'physioRead'
                     ? await service.physioRead(operation)
+                  : operation.name === 'financialTransferV1'
+                    ? await service.financialTransferV1(operation.options)
                   : await service[operation.name]();
           results.push({
             key: operationKey(operation.name, operation),
@@ -96,7 +99,7 @@ async function execute(job, operations) {
     );
     if (sessionStore.get(sid) !== session) throw expired();
     if (job.credentials) sessionStore.setCredentials(sid, credentials);
-    for (const result of results) {
+    for (const result of legacy ? [] : results) {
       session.cache.delete(result.key);
       session.cache.set(result.key, result);
     }
@@ -153,6 +156,7 @@ async function drain(state) {
     ) {
       const next = state.pending[0],
         keys = next.operations.map((op) => operationKey(op.name, op));
+      if ([...operations.values(), ...next.operations].some(operation => operation.name === 'financialTransferV1')) break
       if (new Set([...operations.keys(), ...keys]).size > 8) break;
       state.pending.shift();
       jobs.push(next);
@@ -199,6 +203,16 @@ function automaticService(options) {
     ).value;
   };
   return {
+    listFinancialTransferV1Professionals: async () => {
+      if (!options.sessionStore.hasCredentials(options.sid)) throw credentialsRequired()
+      const [result] = await refreshStenci({ ...options, operations: [{ name: 'listFinancialTransferV1Professionals' }] })
+      return result.value
+    },
+    financialTransferV1: async (request, jobId) => {
+      if (!options.sessionStore.hasCredentials(options.sid)) throw credentialsRequired()
+      const [result] = await refreshStenci({ ...options, operations: [{ name: 'financialTransferV1', options: request, jobId }] })
+      return result.value
+    },
     rotationRead: (options) =>
       run("rotationRead", { name: "rotationRead", ...options }, [options]),
     billingRead: (options) =>

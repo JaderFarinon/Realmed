@@ -133,7 +133,8 @@
     </ListDetailDialog>
     <section v-if="data" class="absence-print" aria-label="Relatório para impressão">
       <header>
-        <h1>REALMED — Faltas Recorrentes</h1>
+        <RealmedLogo />
+        <h1>Faltas Recorrentes</h1>
         <h2>Lista diária para a Telefonia • {{ fmt(data.date) }}</h2>
         <p>{{ ruleText(data.rule) }} • {{ filtered.length }} pacientes</p>
         <p>
@@ -195,6 +196,7 @@
   </PageShell>
 </template>
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import { unref as unwrapNoticeValue } from 'vue'
 import { useFeedback } from '@/composables/useNotifications'
 import FieldLabel from '@/components/FieldLabel.vue'

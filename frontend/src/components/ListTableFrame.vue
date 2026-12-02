@@ -24,6 +24,7 @@ import { tableCapacity } from '@/utils/tablePagination'
 const props = withDefaults(
   defineProps<{
     pageSize?: number
+    fallbackPageSize?: number
     rowHeight?: number
     bounded?: boolean
     embedded?: boolean
@@ -31,7 +32,7 @@ const props = withDefaults(
     layoutKey?: string
     loading?: boolean
   }>(),
-  { pageSize: 10, rowHeight: 48, bounded: false, measureRows: true },
+  { pageSize: 10, fallbackPageSize: 10, rowHeight: 48, bounded: false, measureRows: true },
 )
 const emit = defineEmits<{ 'update:pageSize': [size: number] }>()
 const viewport = ref<HTMLElement | null>(null)
@@ -76,7 +77,7 @@ function updateCapacity() {
   const header = Math.max(measuredHeader, largestHeader)
   const rowHeight = Math.max(props.rowHeight, largestRow)
   el.style.setProperty('--table-minimum-height', desktop ? `${Math.ceil(header + rowHeight + 2)}px` : '0px')
-  const size = tableCapacity(el.clientHeight, header, desktop, rowHeight)
+  const size = desktop ? tableCapacity(el.clientHeight, header, true, rowHeight) : props.fallbackPageSize
   if (size !== props.pageSize) emit('update:pageSize', size)
 }
 onMounted(async () => {

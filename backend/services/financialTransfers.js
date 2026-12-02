@@ -1,9 +1,10 @@
 const { localToday, dateText, daysBetween } = require('./billingAgendaCollection')
 const { normalize } = require('./procedureCodeService')
 const { fail, parseJson } = require('./whatsappAutomation')
-const { joinAppointmentEvolution } = require('./physioClinicalContext')
+const { joinAppointmentEvolution } = require('./appointmentEvolutionJoin')
 
 const origin = 'ATTENDANCE'
+const transferOrigins = new Set([origin, 'BILLING', 'RECEIPT'])
 const int = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   Number.isFinite(Date.parse(value)) && new Date(Date.parse(value)).toISOString().slice(0, 10) === value
@@ -42,15 +43,26 @@ async function saveRate(db, insuranceId, linkId, data, actorId) {
 }
 
 async function getSettings(db) {
-  const row = await db('financial_transfer_settings').where({ id: 1 }).first('origin')
+  const row = await db('financial_transfer_settings').where({ id: 1 }).first('origin', 'allow_multiple_per_month', 'price_deviation_percent')
   if (!row) throw fail('Configuração de repasses indisponível.', 503)
-  return { origin: row.origin }
+  return { origin: row.origin, allowMultiplePerMonth: Boolean(row.allow_multiple_per_month), priceDeviationPercent: row.price_deviation_percent }
 }
 
 async function saveSettings(db, data) {
-  if (data?.origin !== origin) throw fail('Apenas Atendimento está disponível como origem do repasse.', 422)
-  await db('financial_transfer_settings').where({ id: 1 }).update({ origin })
-  return getSettings(db)
+  const { origin: selectedOrigin, allowMultiplePerMonth, priceDeviationPercent } = data || {}
+  if (!transferOrigins.has(selectedOrigin)) throw fail('Selecione Atendimento, Cobrança ou Recebimento.', 422)
+  if (allowMultiplePerMonth !== undefined && typeof allowMultiplePerMonth !== 'boolean') {
+    throw fail('Informe se é permitido gerar mais de um repasse no mesmo mês.', 422)
+  }
+  if (priceDeviationPercent !== undefined && !int(priceDeviationPercent, 0, 100)) {
+    throw fail('Informe uma tolerância inteira entre 0% e 100%.', 422)
+  }
+  return db.transaction(async trx => {
+    await trx('financial_transfer_settings').where({ id: 1 }).update({ origin: selectedOrigin,
+      ...(allowMultiplePerMonth !== undefined ? { allow_multiple_per_month: allowMultiplePerMonth } : {}),
+      ...(priceDeviationPercent !== undefined ? { price_deviation_percent: priceDeviationPercent } : {}) })
+    return getSettings(trx)
+  })
 }
 
 function group(rows, key) {
@@ -83,7 +95,8 @@ function findTreatment(appointment, date, treatments, linkedId) {
 }
 
 function amountForItem(amountCents, quantity, basisPoints) {
-  return Number((BigInt(amountCents) * BigInt(quantity) * BigInt(basisPoints) + 5000n) / 10000n)
+  const product = BigInt(amountCents) * BigInt(quantity) * BigInt(basisPoints)
+  return Number((product + (product < 0n ? -5000n : 5000n)) / 10000n)
 }
 
 function calculate(appointment, record, treatment, catalog, { executor, referrer }) {
@@ -133,9 +146,23 @@ async function report(db, branchId, input, now = new Date()) {
   if (!professional) throw fail('Fisioterapeuta não encontrado.', 404)
   const config = await getSettings(db)
   if (config.origin !== origin) throw fail('A origem cadastrada ainda não está disponível para cálculo.', 409)
-  const externalId = professional.external_source === 'STENCI' ? professional.external_id : null
+  const scanned = await scan(db, branchId, { from, to, professionals: [professional] })
+  const items = scanned.items.map(({ professionalId, ...row }) => row)
+  const current = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)))
+  return { items: items.slice((current - 1) * pageSize, current * pageSize), total: items.length, page: current,
+    totalCents: items.reduce((sum, row) => sum + (row.amountCents ?? 0), 0), pending: items.filter(row => row.amountCents === null).length,
+    regularCents: items.reduce((sum, row) => sum + (row.regularCents ?? 0), 0),
+    indicationCents: items.reduce((sum, row) => sum + (row.indicationCents ?? 0), 0),
+    patients: new Set(items.map(row => row.patientId)).size,
+    coverage: { days: daysBetween(from, to).length, collected: scanned.collected.length } }
+}
+
+async function scan(db, branchId, { from, to, professionals, windows }) {
+  const professionalIds = professionals.map(row => row.id)
+  const externalIds = new Map(professionals.filter(row => row.external_source === 'STENCI' && row.external_id)
+    .map(row => [row.external_id, row.id]))
   const referredPatients = db('guide_processes as gp').join('patients as p', 'p.id', 'gp.patient_id')
-    .where({ 'gp.referring_physiotherapist_id': professional.id, 'p.external_source': 'STENCI' })
+    .whereIn('gp.referring_physiotherapist_id', professionalIds).where('p.external_source', 'STENCI')
     .whereNull('gp.deleted_at').whereNotNull('p.external_id').select('p.external_id')
 
   const [snapshots, collected] = await Promise.all([
@@ -143,8 +170,8 @@ async function report(db, branchId, input, now = new Date()) {
       .leftJoin('professionals as exec', 'exec.id', 'e.professional_id')
       .where({ 'a.branch_id': branchId, 'a.status': 'finished' }).whereBetween('a.service_date', [from, to])
       .where(builder => {
-        builder.where('e.professional_id', professional.id).orWhereIn('a.patient_id', referredPatients)
-        if (externalId) builder.orWhereRaw("JSON_UNQUOTE(JSON_EXTRACT(a.snapshot, '$.professionalId')) = ?", [externalId])
+        builder.whereIn('e.professional_id', professionalIds).orWhereIn('a.patient_id', referredPatients)
+        if (externalIds.size) builder.orWhereIn(db.raw("JSON_UNQUOTE(JSON_EXTRACT(a.snapshot, '$.professionalId'))"), [...externalIds.keys()])
       }).select('a.appointment_id', 'a.patient_id as collected_patient_id', 'a.service_date', 'a.snapshot', 'e.state', 'e.stenci_record_id', 'e.finalized_at',
         'e.service_date as evolution_date', 'e.professional_id as evolution_professional_id', 'e.patient_external_id', 'e.schedule_external_id',
         'exec.full_name as executor_name', 'exec.type as evolution_professional_type', 'exec.council as evolution_council',
@@ -156,7 +183,10 @@ async function report(db, branchId, input, now = new Date()) {
   const appointments = snapshots.flatMap(record => {
     const appointment = parseJson(record.snapshot)
     if (!appointment || (!appointment.physio && !record.stenci_record_id)) return []
-    return [{ appointment, record: { ...record, date: dateText(record.service_date) } }]
+    const date = dateText(record.service_date)
+    const window = windows?.get(appointment.insuranceId)
+    if (windows && (!window || date < window.from || date > window.to)) return []
+    return [{ appointment, record: { ...record, date } }]
   })
   const distinct = key => [...new Set(appointments.map(({ appointment }) => appointment[key]).filter(Boolean))]
   const [treatments, links, negotiated] = await Promise.all([
@@ -180,24 +210,20 @@ async function report(db, branchId, input, now = new Date()) {
   const byInsurer = new Map([...group(negotiated, 'external_id')].map(([insurer, rows]) => [insurer,
     group(rows.map(row => ({ ...row, ...rateOutput(row), code: normalize(row.code) })), 'code')]))
   const empty = new Map()
+  const selected = new Set(professionalIds)
   const items = appointments.flatMap(({ appointment, record }) => {
     const treatment = findTreatment(appointment, record.date, byPatient.get(appointment.patientId) || [], byBundle.get(appointment.bundleId))
-    const executor = record.evolution_professional_id == null ? Boolean(externalId && appointment.professionalId === externalId)
-      : record.evolution_professional_id === professional.id
-    const referrer = treatment?.referring_physiotherapist_id === professional.id
-    if (!executor && !referrer) return []
-    const calculation = calculate(appointment, record, treatment, byInsurer.get(appointment.insuranceId) || empty, { executor, referrer })
-    return [{ id: record.appointment_id, patientId: appointment.patientId, patient: appointment.patientName, date: record.date,
-      startAt: appointment.startAt, insurance: appointment.insuranceName || null, executorName: record.executor_name || appointment.professionalName,
-      ...calculation }]
+    const executorId = record.evolution_professional_id ?? externalIds.get(appointment.professionalId)
+    const referrerId = treatment?.referring_physiotherapist_id
+    const catalog = byInsurer.get(appointment.insuranceId) || empty
+    return [...new Set([executorId, referrerId])].filter(id => selected.has(id)).map(professionalId => ({
+      professionalId, id: record.appointment_id, patientId: appointment.patientId, patient: appointment.patientName, date: record.date,
+      startAt: appointment.startAt, insurance: appointment.insuranceName || null,
+      ...(windows ? { insuranceId: appointment.insuranceId } : {}), executorName: record.executor_name || appointment.professionalName,
+      ...calculate(appointment, record, treatment, catalog, { executor: professionalId === executorId, referrer: professionalId === referrerId }),
+    }))
   }).sort((a, b) => String(b.startAt || b.date).localeCompare(String(a.startAt || a.date)) || a.id.localeCompare(b.id))
-  const current = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)))
-  return { items: items.slice((current - 1) * pageSize, current * pageSize), total: items.length, page: current,
-    totalCents: items.reduce((sum, row) => sum + (row.amountCents ?? 0), 0), pending: items.filter(row => row.amountCents === null).length,
-    regularCents: items.reduce((sum, row) => sum + (row.regularCents ?? 0), 0),
-    indicationCents: items.reduce((sum, row) => sum + (row.indicationCents ?? 0), 0),
-    patients: new Set(items.map(row => row.patientId)).size,
-    coverage: { days: daysBetween(from, to).length, collected: collected.length } }
+  return { items, collected: collected.map(dateText) }
 }
 
-module.exports = { physiotherapists, listRates, saveRate, getSettings, saveSettings, options, report, calculate, findTreatment }
+module.exports = { physiotherapists, listRates, saveRate, getSettings, saveSettings, options, report, scan, calculate, findTreatment, amountForItem }

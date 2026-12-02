@@ -1,4 +1,5 @@
 const { PDFDocument, StandardFonts, rgb } = require("pdf-lib");
+const { embedRealmedLogo } = require("./realmedBrand");
 
 const A4 = [595.28, 841.89];
 const blue = rgb(0.04, 0.33, 0.55);
@@ -91,6 +92,7 @@ async function generatePhysiotherapyEvaluation(process) {
   const pdf = await PDFDocument.create(),
     regular = await pdf.embedFont(StandardFonts.Helvetica),
     bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const logo = await embedRealmedLogo(pdf);
   const v = evaluationValues(process);
   const page = () => pdf.addPage(A4);
   let p = page(),
@@ -152,7 +154,7 @@ async function generatePhysiotherapyEvaluation(process) {
     draw(label, x + 12, yy - 1, 7);
   };
   const header = (pageNumber) => {
-    draw("REALMED", 30, 817, 16, bold, blue);
+    p.drawImage(logo, { x: 25, y: 812, ...logo.scaleToFit(98, 26) });
     draw("Assistência e cuidado em saúde", 30, 805, 6.5, regular, gray);
     draw(`Página ${pageNumber} de 2`, 515, 810, 7, regular, gray);
     line(28, 798, 567);

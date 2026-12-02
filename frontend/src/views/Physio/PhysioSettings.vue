@@ -192,7 +192,7 @@
       <ul class="mt-2 divide-y divide-slate-100">
         <li v-for="request in requests" :key="request.id" class="flex flex-wrap justify-between gap-2 py-2 text-sm">
           <span>{{ request.scheduleName }} · {{ labels[request.action] }} · {{ physioDate(request.date) }}</span>
-          <strong>{{ request.status === 'PENDING' ? 'Aguardando autorização' : request.status === 'APPROVED_MANUAL' ? 'Autorizada para execução manual' : 'Autorizada' }}</strong>
+          <strong>{{ requestStatusLabels[request.status] || request.status }}</strong>
         </li>
       </ul>
     </div>
@@ -277,6 +277,7 @@ const formElement = ref<HTMLFormElement | null>(null)
 const reviewOpen = ref(false)
 const sending = ref(false)
 const labels: Record<string, string> = { alterar: 'Alterar horário', adicionar: 'Adicionar horário', bloquear: 'Bloquear horário' }
+const requestStatusLabels: Record<string, string> = { PENDING: 'Aguardando autorização', APPROVED: 'Autorizada', APPROVED_MANUAL: 'Autorizada para execução manual', REJECTED: 'Negada' }
 type ScheduleRequest = { id: number; scheduleName: string; action: string; date: string; status: string }
 const requests = ref<ScheduleRequest[]>([])
 const { api } = usePhysioAccess()

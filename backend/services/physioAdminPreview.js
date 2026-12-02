@@ -6,7 +6,7 @@ async function previewIdentity(db, userId, professionalId) {
   if (!admin) throw fail('A visualização do fisioterapeuta está disponível somente para administradores ativos.');
   const professional = await db('professionals').where({ id: professionalId, active: 1, type: 'PHYSIOTHERAPIST' }).whereRaw('UPPER(council) = ?', ['CREFITO']).first('id', 'full_name', 'council_number', 'state');
   if (!professional) throw fail('Selecione um fisioterapeuta ativo com cadastro CREFITO.', 404);
-  const schedules = await db('physiotherapy_rotation_agendas').where({ professional_id: professional.id }).select('schedule_id', 'schedule_name');
+  const schedules = await db('physiotherapy_rotation_agendas').where({ professional_id: professional.id }).select('schedule_id', 'schedule_name', 'place_id');
   return { user: { id: admin.id, professional_name: professional.full_name, council_number: professional.council_number, state: professional.state }, professionalId: professional.id, schedules };
 }
 

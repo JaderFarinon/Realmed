@@ -2,7 +2,7 @@ const crypto=require('node:crypto');
 const {serializePhysioStenci}=require('./physioStenciSession');
 const {withTransientStenci}=require('./transientStenciService');
 const {groupSessions,serverNow}=require('./physioAgenda');
-const {getConfig:getEvolutionAccessConfig,canAccessEvolution}=require('./physioEvolutionAccess');
+const {forAppointment,canAccessEvolution}=require('./physioEvolutionAccess');
 const StenciClient=require('../../integrations/stenci/StenciClient');
 const StenciService=require('../../integrations/stenci/StenciService');
 const {generateText,signedText,toHtml}=require('./physioEvolutionText');
@@ -29,14 +29,14 @@ function assertSelection(context) {
  if(context.pendingOther)fail('Conclua ou confira a evolução pendente deste atendimento antes de registrar outra.','PHYSIO_EVOLUTION_PENDING_OTHER');
 }
 
-function createClinicalService({db,sessionStore,configFactory=require('../../integrations/stenci/config').getStenciConfig,serviceFactory,now=serverNow,accessConfigProvider=()=>getEvolutionAccessConfig(db)}){
+function createClinicalService({db,sessionStore,configFactory=require('../../integrations/stenci/config').getStenciConfig,serviceFactory,now=serverNow,accessConfigProvider=context=>forAppointment(db,context)}){
  async function identity(userId,professionalId,adminPreview=false){
   if(adminPreview)return require('./physioAdminPreview').previewIdentity(db,userId,professionalId);
   const user=await db('users as u').join('physiotherapist_user_links as l','l.user_id','u.id').join('professionals as p','p.id','l.professional_id')
    .where({'u.id':userId,'u.status':'active','u.role':'user','l.professional_id':professionalId,'p.active':1,'p.type':'PHYSIOTHERAPIST'}).whereRaw('UPPER(p.council) = ?',['CREFITO'])
    .first('u.id','p.full_name as professional_name','p.council_number','p.state');
   if(!user)fail('O vínculo do fisioterapeuta não está disponível.','PHYSIO_ACCESS_UNAVAILABLE',403);
-  const schedules=await db('physiotherapy_rotation_agendas').where({professional_id:professionalId}).select('schedule_id','schedule_name');
+  const schedules=await db('physiotherapy_rotation_agendas').where({professional_id:professionalId}).select('schedule_id','schedule_name','place_id');
   return {user,schedules};
  }
  async function run({sid,userId,professionalId,date,appointmentId,action='read',body={}}){
@@ -56,8 +56,9 @@ function createClinicalService({db,sessionStore,configFactory=require('../../int
      if(sessionStore.get(sid)!==session && session.adminPreview)fail('Renove a conexão de visualização.','PHYSIO_SESSION_REQUIRED',428);
      if(sessionStore.get(sid)!==session)fail('A sessão terminou. Entre novamente.','AUTH_SESSION_EXPIRED',401);
      const fresh=await identity(userId,professionalId,session.adminPreview===true);
-     if(!fresh.schedules.some(s=>s.schedule_id===appointment.schedule_id))fail('A agenda não está mais vinculada ao fisioterapeuta.','PHYSIO_ACCESS_UNAVAILABLE',403);
-     const accessConfig=await accessConfigProvider();
+     const schedule=fresh.schedules.find(s=>s.schedule_id===appointment.schedule_id);
+     if(!schedule)fail('A agenda não está mais vinculada ao fisioterapeuta.','PHYSIO_ACCESS_UNAVAILABLE',403);
+     const accessConfig=await accessConfigProvider({branchId:config.branchId,professionalId,placeId:schedule.place_id,now:now()});
      if(!session.adminPreview&&!canAccessEvolution({sessions,target:window,date,now:now(),policy:accessConfig.evolution_access_policy}))fail('Este atendimento está fora da janela de evolução configurada.','PHYSIO_OUTSIDE_SESSION');
      return fresh.user;
     };

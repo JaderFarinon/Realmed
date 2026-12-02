@@ -1,5 +1,6 @@
 <template>
   <PageShell title="Atendimento WhatsApp" subtitle="Parâmetros fornecidos pelas APIs ao sistema de WhatsApp.">
+    <ScopedParameterRules module="whatsapp" :defaults="{ conversionEnabled: enabled, conversionWaitingDays: waitingDays, conversionLookbackDays: lookbackDays }">
     <form class="panel settings-form" @submit.prevent="save">
       <h2>Lembrete após avaliação</h2>
       <label class="enabled-field"><input v-model="enabled" type="checkbox" :disabled="loading || saving" /> Contatar quem avaliou e ainda não começou</label>
@@ -37,6 +38,7 @@
     </section>
     <WhatsAppAgendaModalities @dirty="agendaDirty=$event" />
     <WhatsAppNotificationSettings @dirty="notificationDirty=$event" />
+    </ScopedParameterRules>
     <ListDetailDialog :open="leaving" title="Alterações não salvas" @close="finishLeave(false)">
       <p>Deseja descartar as alterações e sair desta tela?</p>
       <template #footer><button class="btn-secondary" @click="finishLeave(false)">Continuar editando</button><button class="btn" @click="finishLeave(true)">Descartar e sair</button></template>
@@ -47,6 +49,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import PageShell from '@/components/PageShell.vue'
+import ScopedParameterRules from '@/components/ScopedParameterRules.vue'
 import ListDetailDialog from '@/components/ListDetailDialog.vue'
 import WhatsAppAgendaModalities from '@/components/WhatsAppAgendaModalities.vue'
 import WhatsAppNotificationSettings from '@/components/WhatsAppNotificationSettings.vue'

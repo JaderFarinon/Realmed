@@ -1,7 +1,7 @@
 <template>
   <main class="celebration">
     <div class="festive-lights" aria-hidden="true"><span v-for="n in 9" :key="n">✦</span></div>
-    <header class="event-brand"><span class="brand-mark" aria-hidden="true">✦</span> REALMED <span class="event-year">JUNTOS EM 2026</span></header>
+    <header class="event-brand"><RealmedLogo /><span class="event-year">JUNTOS EM 2026</span></header>
     <div class="event-layout">
       <section class="invitation" aria-labelledby="event-title">
         <p class="event-eyebrow">UM BRINDE À NOSSA EQUIPE</p>
@@ -56,6 +56,7 @@
 </template>
 
 <script setup lang="ts">
+import RealmedLogo from '@/components/RealmedLogo.vue'
 import {computed,nextTick,ref} from 'vue'
 import axios from 'axios'
 import {notify} from '@/composables/useNotifications'
